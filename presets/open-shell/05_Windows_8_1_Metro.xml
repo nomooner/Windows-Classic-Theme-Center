@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<Settings component="StartMenu" version="4.4.198">
+	<MenuStyle value="Win7"/>
+	<SkinC1 value="Windows 8"/>
+	<SkinVariationC1 value=""/>
+	<SkinC2 value="Windows 8"/>
+	<SkinVariationC2 value=""/>
+	<SkinW7 value="Windows 8"/>
+	<SkinVariationW7 value=""/>
+	<SkinOptionsW7>
+		<Line>USER_IMAGE=1</Line>
+		<Line>SMALL_ICONS=0</Line>
+		<Line>LARGE_FONT=0</Line>
+		<Line>DISABLE_MASK=0</Line>
+		<Line>WHITE_SUBMENUS=1</Line>
+	</SkinOptionsW7>
+	<MenuCaption value="Windows 8.1"/>
+	<GlassOverride value="1"/>
+	<GlassOpacity value="82"/>
+	<GlassColor value="11883028"/>
+	<EnableStartButton value="0"/>
+	<CustomTaskbar value="0"/>
+	<SkipMetro value="1"/>
+	<OpenWindowsMenu value="0"/>
+</Settings>

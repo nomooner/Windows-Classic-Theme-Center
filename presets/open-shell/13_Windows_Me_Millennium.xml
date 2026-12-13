@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<Settings component="StartMenu" version="4.4.198">
+	<MenuStyle value="Classic1"/>
+	<SkinC1 value="Classic Skin"/>
+	<SkinVariationC1 value=""/>
+	<SkinC2 value="Classic Skin"/>
+	<SkinVariationC2 value=""/>
+	<SkinW7 value="Classic Skin"/>
+	<SkinVariationW7 value=""/>
+	<SkinOptionsC1>
+		<Line>CAPTION=1</Line>
+		<Line>USER_IMAGE=0</Line>
+		<Line>USER_NAME=0</Line>
+		<Line>NO_ICONS=0</Line>
+		<Line>SMALL_ICONS=0</Line>
+		<Line>THICK_BORDER=1</Line>
+		<Line>SOLID_SELECTION=0</Line>
+	</SkinOptionsC1>
+	<MenuCaption value="Windows Millennium"/>
+	<GlassOverride value="0"/>
+	<GlassOpacity value="100"/>
+	<GlassColor value="11893326"/>
+	<EnableStartButton value="0"/>
+	<CustomTaskbar value="0"/>
+	<SkipMetro value="1"/>
+	<OpenWindowsMenu value="0"/>
+</Settings>

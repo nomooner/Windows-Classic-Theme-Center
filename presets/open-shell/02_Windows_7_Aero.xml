@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<Settings component="StartMenu" version="4.4.198">
+	<MenuStyle value="Win7"/>
+	<SkinC1 value="Windows Aero"/>
+	<SkinVariationC1 value=""/>
+	<SkinC2 value="Windows Aero"/>
+	<SkinVariationC2 value=""/>
+	<SkinW7 value="Windows Aero"/>
+	<SkinVariationW7 value=""/>
+	<SkinOptionsW7>
+		<Line>USER_IMAGE=1</Line>
+		<Line>SMALL_ICONS=0</Line>
+		<Line>LARGE_FONT=0</Line>
+		<Line>DISABLE_MASK=0</Line>
+		<Line>WHITE_SUBMENUS=1</Line>
+	</SkinOptionsW7>
+	<MenuCaption value="Windows 7"/>
+	<GlassOverride value="1"/>
+	<GlassOpacity value="55"/>
+	<GlassColor value="13145674"/>
+	<EnableStartButton value="0"/>
+	<CustomTaskbar value="0"/>
+	<SkipMetro value="1"/>
+	<OpenWindowsMenu value="0"/>
+</Settings>
