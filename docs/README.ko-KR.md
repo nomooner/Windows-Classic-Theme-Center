@@ -60,6 +60,46 @@
 
 ---
 
+## ⚙️ 작동 원리 (비침습형 4계층 연동 아키텍처)
+
+본 프로그램은 **Windows 핵심 시스템 파일을 일절 수정하지 않으며(DLL 패치 없음, `uxtheme.dll` 크랙 불필요)**, 무의존성 호스트가 사용자 모드 컴포넌트를 원자 단위로 제어합니다:
+
+```mermaid
+flowchart TD
+    Host["Windows Classic Theme Center (.NET 4.8 무의존성 호스트)"]
+    Lang["Win32 OS UI 언어 감지기 (10개 국어 동기화 + 영어 폴백)"]
+    Env["환경 배포 엔진 (오프라인 압축 해제 / winget 런타임 / DWM 심볼)"]
+    RB["1. 작업 표시줄 계층: RetroBar + 동적 XAML 테마 컴파일러"]
+    OS["2. 시작 메뉴 계층: Open-Shell 레지스트리 및 SkinOptions 원자 주입"]
+    DWM["3. 창 에어로 글래스 계층: DWMBlurGlass 메모리 기반 제목 표시줄 후킹"]
+    WP["4. 데스크톱 시각 계층: 2K/4K 리렌더링 배경화면 및 고해상도 DPI 정렬"]
+
+    Host --> Lang
+    Host --> Env
+    Host --> RB
+    Host --> OS
+    Host --> DWM
+    Host --> WP
+```
+
+1. **무의존성 호스트 및 권한 분리 배포**: Windows 10/11에 기본 내장된 `.NET Framework 4.8` 기반으로 컴파일되어 새 PC에서도 별도 런타임 없이 즉시 실행됩니다. 일반 파일은 `%LOCALAPPDATA%`에, DWM 권한 격리 제한을 받는 `DWMBlurGlass`는 비사용자 경로인 `%ProgramData%\DWMBlurGlass`에 자동 배치하여 바탕화면/사용자 폴더 실행 시 발생하는 DWM 오류를 원천 차단합니다.
+2. **동적 XAML 작업 표시줄 컴파일 계층 (`RetroBar`)**: `explorer.exe`를 변조하지 않고 표준 `SHAppBarMessage` API로 작업 표시줄을 제어하며, 자체 확장 테마(`Windows Server 2003 Silver`, `Windows 8 Metro`, `Windows 7 Aero`, `Windows 95`) 위에 내장 **동적 XAML 컴파일러**가 아이콘만/간결한 텍스트/클래식 모드와 고해상도 배율(기본 `120%`)에 맞춘 XAML 및 고화질 시작 버튼을 실시간 생성합니다.
+3. **시작 메뉴 구조 및 스킨 비트마스크 주입 계층 (`Open-Shell`)**: Open-Shell의 자체 버튼을 숨기고(`EnableStartButton=0`) RetroBar의 시작 버튼과 연동하며, `HKCU\Software\Open-Shell\StartMenu\Settings`에 시대별 메뉴 구조(`Classic1` / `Classic2` / `Win7`)와 정밀 보정된 `SkinOptions` 값을 기록합니다.
+4. **온디맨드 DWM 에어로 글래스 계층 (`DWMBlurGlass`)**: Vista / Win7 / Longhorn 테마 선택 시 Microsoft 공식 PDB 심볼을 매칭하여 가우시안 블러, Aero 반사 텍스처 및 발광 캡션 버튼을 메모리에 적용하고, XP / 2000 / 98 등 비글래스 테마 전환 시 후킹을 자동 해제합니다.
+
+---
+
+## 🚀 핵심 기술적 강점 (유사 방식과 비교)
+
+| 비교 항목 | **본 프로젝트 (`Windows Classic Theme Center`)** | 시스템 변조형 변환 팩 (`Revert8Plus` 등) | 개별 도구 수동 조합 |
+| :--- | :--- | :--- | :--- |
+| **시스템 안전성 및 업데이트 호환성** | **시스템 파일 수정 0%**, Win11 24H2/25H2 업데이트 시 블루스크린/먹통 위험 없음 | 시스템 DLL 및 권한 변조로 OS 업데이트 시 검은 화면·부팅 오류 위험 높음 | 안전하지만 경로 설정 실수로 DWM 격리 오류가 자주 발생 |
+| **순정 데스크톱 복구** | **원클릭 1초 무손실 순정 복구** | 제거 과정이 복잡하고 레지스트리·아이콘 손상이 남기 쉬움 | 프로세스 종료 및 설정 초기화를 각각 수동으로 수행해야 함 |
+| **시대별 테마 범위 및 일체감** | **Win95 → Win8.1 총 15종 테마**의 작업 표시줄·메뉴·글래스·배경·DPI 동시 전환 | 단일 OS(Win7 전용 등) 고정 방식이 많아 시대 간 즉시 전환 불가 | 작업 표시줄과 시작 메뉴 스킨·버튼 비율이 어긋나기 쉬움 |
+| **새 PC 즉시 사용·리소스·유지보수** | `.exe`/`.msi` 즉시 실행, `winget` 자동 환경 구축, 10개 국어 자동 동기화, 전환 후 종료 시 **백그라운드 메모리 0**, GitHub Actions 자동 업데이트 배포 | 특정 OS 빌드 의존성이 높고 상주 서비스가 많음 | 런타임, PDB 심볼, 3개 프로그램 언어 팩을 모두 수동 관리 |
+
+---
+
 ## 🎨 배경화면 리렌더링 및 저작권 안내
 
 전체판(Full Edition)에 포함된 모든 클래식 스타일 배경화면은 현대적인 2K / 4K 고해상도 디스플레이에 맞춰 **재드로잉 및 고화질 리렌더링된 이미지**이며, 원본 시각 디자인과 각 운영체제의 상표 및 저작권은 해당 운영체제 저작권자(**Microsoft**, **Apple**, **Canonical** 등)에게 귀속됩니다. 비상업적 데스크톱 커스터마이징 및 학습 목적으로만 제공됩니다.

@@ -60,6 +60,46 @@ Ein All-in-One-Themencenter ohne Vorab-Abhängigkeiten für **Windows 10 / Windo
 
 ---
 
+## ⚙️ Funktionsweise (Invasionsfreie 4-Schichten-Architektur)
+
+Im Gegensatz zu tief eingreifenden Transformationspaketen **verändert diese Software keinerlei Windows-Systemdateien (kein DLL-Patching, kein `uxtheme.dll`-Hack)**. Stattdessen orchestriert ein abhängigkeitsfreier Host alle User-Mode-Komponenten atomar:
+
+```mermaid
+flowchart TD
+    Host["Windows Classic Theme Center (.NET 4.8 Host ohne Abhängigkeiten)"]
+    Lang["Win32 UI-Spracherkennung (10 Sprachen + Englisch-Fallback)"]
+    Env["Bereitstellungs-Engine (Offline-Paket / winget-Runtimes / DWM-Symbole)"]
+    RB["1. Taskleisten-Schicht: RetroBar + Dynamischer XAML-Compiler"]
+    OS["2. Startmenü-Schicht: Open-Shell Registry & SkinOptions-Injektion"]
+    DWM["3. Aero-Glass-Schicht: DWMBlurGlass In-Memory-Titelleisten-Hook"]
+    WP["4. Desktop-Schicht: 2K/4K HD-Hintergründe & High-DPI-Skalierung"]
+
+    Host --> Lang
+    Host --> Env
+    Host --> RB
+    Host --> OS
+    Host --> DWM
+    Host --> WP
+```
+
+1. **Abhängigkeitsfreier Host & Berechtigungstrennung**: Auf Basis des in Windows 10/11 vorinstallierten `.NET Framework 4.8` startet die Oberfläche sofort auf jedem neuen PC. Standarddateien werden nach `%LOCALAPPDATA%` entpackt, während `DWMBlurGlass` automatisch nach `%ProgramData%\DWMBlurGlass` (außerhalb des Benutzerordners) installiert wird, um DWM-Isolationsfehler zuverlässig zu verhindern.
+2. **Dynamischer XAML-Taskleisten-Compiler (`RetroBar`)**: Nutzt die offizielle `SHAppBarMessage`-Schnittstelle ohne Eingriff in `explorer.exe` und erzeugt über einen integrierten **dynamischen XAML-Compiler** live abgeleitete Layouts (Nur Symbole / Kompakt / Klassisch breit, `120%` 2K-Skalierung) inklusive eigener Erweiterungsthemen (`Windows Server 2003 Silver`, `Windows 8 Metro`, `Windows 7 Aero`, `Windows 95`).
+3. **Atomare Startmenü- & SkinOptions-Steuerung (`Open-Shell`)**: Blendet die separate Open-Shell-Schaltfläche aus (`EnableStartButton=0`), sodass der authentische RetroBar-Startknopf das Menü direkt öffnet, und schreibt die exakte Epochen-Topologie (`Classic1` / `Classic2` / `Win7`) samt kalibrierter `SkinOptions`-Bitmasken in die Registry.
+4. **Bedarfsgesteuerte DWM-Aero-Glass-Synthese (`DWMBlurGlass`)**: Lädt für Glas-Epochen (`Vista`, `Win7`, `Longhorn`) passende Microsoft-PDB-Symbole für Gaußsche Unschärfe, Glasreflexionen und leuchtende Titelleistenschaltflächen im Speicher und deaktiviert den Hook automatisch bei klassischen Nicht-Glas-Themen (`XP`, `2000`, `98`).
+
+---
+
+## 🚀 Technische Vorteile im Vergleich
+
+| Kriterium | **Windows Classic Theme Center** | Tiefe Transformationspakete (z. B. `Revert8Plus`) | Manuelle Einzelinstallation (3 Tools) |
+| :--- | :--- | :--- | :--- |
+| **Systemsicherheit & Windows-Update-Stabilität** | **100 % ohne Systemdatei-Änderungen**; immun gegen Bluescreens/Blackscreens nach Win11 24H2/25H2-Updates | Patcht System-DLLs & Rechte; hohes Crash-Risiko bei Windows-Updates | Sicher, aber häufige DWM-Pfad- und Berechtigungsfehler |
+| **Wiederherstellung des Original-Desktops** | **Verlustfreie 1-Sekunden-Wiederherstellung** per Klick | Aufwendige Deinstallation, oft verbleibende Registry-/Icon-Reste | Prozesse und Einstellungen müssen einzeln zurückgesetzt werden |
+| **Epochen-Abdeckung & Konsistenz** | **15 Epochen (Win95 → Win8.1)** mit atomarer Synchronisierung von Taskleiste, Menü, Glas, DPI & HD-Wallpaper | Meist auf ein einziges Zielsystem (z. B. nur Win7) festgelegt | Häufige Abweichungen zwischen Taskleiste, Startkugel und Menü-Skin |
+| **Out-of-the-Box, RAM & Wartung** | Sofortstart per `.exe`/`.msi`, `winget`-Setup, 10 Sprachen, **0 MB Hintergrund-RAM** nach dem Schließen, tägliche GitHub-Actions-CI/CD | Strenge Build-Abhängigkeiten & Hintergrunddienste | Manuelle Pflege von Runtimes, PDB-Symbolen und 3 Sprachpaketen |
+
+---
+
 ## 🎨 Hinweis zu neu gerenderten Hintergrundbildern & Urheberrecht
 
 Alle in der **Vollversion** enthaltenen klassischen Hintergrundbilder sind für moderne hochauflösende 2K/4K-Bildschirme **neu gezeichnete und neu gerenderte HD-Grafiken**. Die ursprünglichen Bildkonzepte sowie sämtliche Betriebssystem-Marken- und Urheberrechte liegen bei den jeweiligen Rechteinhabern (**Microsoft**, **Apple**, **Canonical** usw.) und dienen ausschließlich nichtkommerziellen Nostalgie- und Bildungszwecken.

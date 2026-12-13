@@ -60,6 +60,46 @@ Un centre tout-en-un pour **Windows 10 / Windows 11 (x64)** restaurant fidèleme
 
 ---
 
+## ⚙️ Fonctionnement (Architecture non invasive à 4 couches)
+
+Contrairement aux packs de transformation intrusifs, **ce logiciel ne modifie aucun fichier système Windows (aucun patch de DLL ni de `uxtheme.dll`)**. Un hôte sans dépendance orchestre les composants en espace utilisateur de manière atomique :
+
+```mermaid
+flowchart TD
+    Host["Windows Classic Theme Center (Hôte .NET 4.8 sans dépendance)"]
+    Lang["Sonde linguistique Win32 (10 langues + repli anglais)"]
+    Env["Moteur de déploiement (Payload hors ligne / winget / Symboles DWM)"]
+    RB["1. Barre des tâches : RetroBar + Compilateur XAML dynamique"]
+    OS["2. Menu Démarrer : Injection atomique Registre & SkinOptions Open-Shell"]
+    DWM["3. Verre Aero : Hook mémoire DWMBlurGlass des barres de titre"]
+    WP["4. Couche visuelle : Fonds HD 2K/4K re-rendus & échelle High-DPI"]
+
+    Host --> Lang
+    Host --> Env
+    Host --> RB
+    Host --> OS
+    Host --> DWM
+    Host --> WP
+```
+
+1. **Hôte sans dépendance et extraction sensible aux privilèges** : Compilé sur `.NET Framework 4.8` (inclus nativement dans Windows 10/11), le programme démarre immédiatement sur un PC neuf. Les composants utilisateur sont extraits dans `%LOCALAPPDATA%`, tandis que `DWMBlurGlass` est déployé dans `%ProgramData%\DWMBlurGlass` (hors dossier utilisateur) afin d'éviter toute erreur d'isolation DWM.
+2. **Compilateur XAML dynamique de barre des tâches (`RetroBar`)** : Utilise l'API standard `SHAppBarMessage` sans altérer `explorer.exe` et génère à la volée des thèmes XAML dérivés (Icônes seules / Compact / Classique large, échelle `120 %`) au-dessus des thèmes intégrés et étendus (`Windows Server 2003 Silver`, `Windows 8 Metro`, `Windows 7 Aero`, `Windows 95`).
+3. **Topologie du menu Démarrer et masques `SkinOptions` (`Open-Shell`)** : Masque le bouton flottant d'Open-Shell (`EnableStartButton=0`) au profit du bouton natif de RetroBar et écrit directement la topologie d'époque (`Classic1` / `Classic2` / `Win7`) ainsi que les options de skin calibrées dans le Registre utilisateur.
+4. **Compositeur Aero Glass à la demande (`DWMBlurGlass`)** : Active en mémoire le flou gaussien, les reflets Aero et la lueur des boutons via les symboles PDB officiels Microsoft pour Vista / Win7 / Longhorn, et désactive proprement le hook pour les époques non transparentes (XP / 2000 / 98).
+
+---
+
+## 🚀 Avantages techniques face aux alternatives
+
+| Critère | **Windows Classic Theme Center** | Packs intrusifs (ex. `Revert8Plus`) | Assemblage manuel (3 outils séparés) |
+| :--- | :--- | :--- | :--- |
+| **Sécurité & mises à jour Windows** | **0 % de modification des fichiers système** ; immunisé contre les écrans noirs/BSOD lors des mises à jour Win11 24H2/25H2 | Modifie les DLL système ; risque élevé de plantage DWM après Windows Update | Sûr, mais sujet aux erreurs d'isolation de dossier DWM |
+| **Restauration du bureau natif** | **Restauration instantanée en 1 seconde** sans résidu | Désinstallation complexe laissant souvent des traces | Fermeture et réinitialisation manuelles de chaque outil |
+| **Couverture & cohérence visuelle** | **15 thèmes (Win95 → Win8.1)** synchronisant barre, menu, verre Aero, DPI et fonds 2K/4K en un clic | Figé sur un seul OS cible (ex. Win7 uniquement) | Décalages fréquents entre barre des tâches, orbe et menu |
+| **Prêt à l'emploi, RAM & CI/CD** | Exécution immédiate `.exe`/`.msi`, `winget` auto, 10 langues, **0 Mo en arrière-plan** une fois fermé, CI/CD GitHub Actions quotidien | Forte dépendance au numéro de build Windows | Gestion manuelle des runtimes, symboles PDB et packs de langue |
+
+---
+
 ## 🎨 Droits d'auteur des fonds d'écran HD re-rendus
 
 Tous les fonds d'écran inclus dans l'**Édition complète** sont des **images haute définition 2K / 4K redessinées et re-rendues** pour les écrans modernes. Les concepts visuels originaux ainsi que les marques et droits d'auteur appartiennent aux éditeurs des systèmes d'exploitation respectifs (**Microsoft**, **Apple**, **Canonical**, etc.), fournis uniquement à titre d'hommage non commercial.
