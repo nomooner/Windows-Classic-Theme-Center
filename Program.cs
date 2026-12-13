@@ -47,6 +47,24 @@ namespace RetroThemeCenter
         [DllImport("user32.dll")]
         public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 
+        [StructLayout(LayoutKind.Sequential)]
+        public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+
+        [DllImport("user32.dll")]
+        public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr GetDC(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        public static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
+
+        [DllImport("gdi32.dll")]
+        public static extern int GetDeviceCaps(IntPtr hdc, int nIndex);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        public static extern uint GetShortPathName(string lpszLongPath, StringBuilder lpszShortPath, uint cchBuffer);
+
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         public static extern bool DeleteFile(string lpFileName);
     }
@@ -109,16 +127,17 @@ namespace RetroThemeCenter
         static readonly string UserDwmLangTemplatesDir = System.IO.Path.Combine(AppRoot, "DwmLangTemplates");
 #if NO_WALLPAPERS
         static readonly bool BundleWallpapers = false;
-        static readonly string PayloadMarker = System.IO.Path.Combine(AppRoot, "payload_nowp_v13.txt");
+        static readonly string PayloadMarker = System.IO.Path.Combine(AppRoot, "payload_nowp_v14.txt");
 #else
         static readonly bool BundleWallpapers = true;
-        static readonly string PayloadMarker = System.IO.Path.Combine(AppRoot, "payload_clean_v13.txt");
+        static readonly string PayloadMarker = System.IO.Path.Combine(AppRoot, "payload_clean_v14.txt");
 #endif
         static readonly string OrigWallpaperPrefFile = System.IO.Path.Combine(AppRoot, "native_wallpaper.txt");
 
         static readonly string ScalePrefFile = System.IO.Path.Combine(AppRoot, "taskbar_scale.txt");
         static readonly string BtnStylePrefFile = System.IO.Path.Combine(AppRoot, "taskbar_btn_style.txt");
         static readonly string MultiMonPrefFile = System.IO.Path.Combine(AppRoot, "taskbar_multimon.txt");
+        static readonly string GlassStrengthPrefFile = System.IO.Path.Combine(AppRoot, "glass_strength.txt");
         static readonly string LastPresetPrefFile = System.IO.Path.Combine(AppRoot, "last_preset.txt");
         static readonly string LangPrefFile = System.IO.Path.Combine(AppRoot, "app_lang_pref.txt");
         static readonly string LiveProgressFile = System.IO.Path.Combine(AppRoot, "live_progress.txt");
@@ -586,8 +605,10 @@ namespace RetroThemeCenter
                 string text = File.ReadAllText(cfg, Encoding.UTF8);
                 string wantExtend = isWin11 ? "extendBorder=false" : "extendBorder=true";
                 string updated = Regex.Replace(text, @"extendBorder\s*=\s*(true|false)", wantExtend, RegexOptions.IgnoreCase);
+                updated = Regex.Replace(updated, @"overrideAccent\s*=\s*(true|false)", "overrideAccent=true", RegexOptions.IgnoreCase);
                 if (updated != text)
                     File.WriteAllText(cfg, updated, new UTF8Encoding(false));
+                UpdateDwmConfigForGlassStrength(GetSavedGlassStrength(), false);
             }
             catch { }
         }
@@ -2440,45 +2461,299 @@ namespace RetroThemeCenter
             catch { }
         }
 
-        static string ResolveRetroBarThemeName(string baseTheme, string btnStyle)
+        static int GetSavedGlassStrength()
+        {
+            try
+            {
+                if (File.Exists(GlassStrengthPrefFile))
+                {
+                    int v;
+                    if (int.TryParse(File.ReadAllText(GlassStrengthPrefFile).Trim(), out v))
+                        return Math.Max(0, Math.Min(100, v));
+                }
+            }
+            catch { }
+            return 65;
+        }
+
+        static void SaveGlassStrength(int pct)
+        {
+            try
+            {
+                pct = Math.Max(0, Math.Min(100, pct));
+                Directory.CreateDirectory(AppRoot);
+                File.WriteAllText(GlassStrengthPrefFile, pct.ToString(CultureInfo.InvariantCulture));
+            }
+            catch { }
+        }
+
+        static double GetPrimaryScreenDpiScale()
+        {
+            try
+            {
+                IntPtr hdc = Native.GetDC(IntPtr.Zero);
+                if (hdc != IntPtr.Zero)
+                {
+                    int dpiY = Native.GetDeviceCaps(hdc, 90); // LOGPIXELSY
+                    Native.ReleaseDC(IntPtr.Zero, hdc);
+                    if (dpiY > 0) return dpiY / 96.0;
+                }
+            }
+            catch { }
+            return 1.0;
+        }
+
+        static int ComputeOpenShellVerticalOffset(ThemePreset cfg, double taskbarScale)
+        {
+            try
+            {
+                double dpiScale = GetPrimaryScreenDpiScale();
+                int nativeTrayPx = (int)Math.Round((IsWindows11OrNewer() ? 48.0 : 40.0) * dpiScale);
+                IntPtr hTray = Native.FindWindow("Shell_TrayWnd", null);
+                if (hTray != IntPtr.Zero)
+                {
+                    Native.RECT r;
+                    if (Native.GetWindowRect(hTray, out r))
+                    {
+                        int h = r.Bottom - r.Top;
+                        if (h >= 24 && h <= 160) nativeTrayPx = h;
+                    }
+                }
+
+                double baseBarDip = (cfg != null && (cfg.Key == "Win7" || cfg.Key == "Win81")) ? 40.0 : 30.0;
+                int retroBarPx = (int)Math.Round(baseBarDip * taskbarScale * dpiScale);
+                return nativeTrayPx - retroBarPx;
+            }
+            catch { return 0; }
+        }
+
+        static void FlushOpenShellCachedMenuWindow()
+        {
+            try
+            {
+                for (int i = 0; i < 4; i++)
+                {
+                    IntPtr hMenu = Native.FindWindow("OpenShell.CMenuContainer", null);
+                    if (hMenu == IntPtr.Zero) hMenu = Native.FindWindow("ClassicShell.CMenuContainer", null);
+                    if (hMenu == IntPtr.Zero) break;
+                    Native.SendMessage(hMenu, 0x0010, IntPtr.Zero, IntPtr.Zero); // WM_CLOSE destroys cached s_FirstMenu inside explorer.exe
+                }
+            }
+            catch { }
+        }
+
+        static void RunOpenShellXmlImportSafe(string xmlPath)
+        {
+            if (string.IsNullOrEmpty(xmlPath) || !File.Exists(xmlPath) || !File.Exists(OpenShellExe)) return;
+            try
+            {
+                // Open-Shell's StartMenu.cpp -xml parser splits on spaces without stripping quotes.
+                // Ensure we pass an unquoted space-free path (via 8.3 short path or ProgramData staging).
+                string argPath = xmlPath;
+                if (argPath.IndexOf(' ') >= 0)
+                {
+                    var sbShort = new StringBuilder(512);
+                    uint len = Native.GetShortPathName(xmlPath, sbShort, (uint)sbShort.Capacity);
+                    if (len > 0 && sbShort.ToString().IndexOf(' ') < 0)
+                    {
+                        argPath = sbShort.ToString();
+                    }
+                    else
+                    {
+                        string noSpaceCopy = System.IO.Path.Combine(ProgData, "DWMBlurGlass", "rtc_openshell_sync.xml");
+                        try
+                        {
+                            Directory.CreateDirectory(System.IO.Path.GetDirectoryName(noSpaceCopy));
+                            File.Copy(xmlPath, noSpaceCopy, true);
+                            if (noSpaceCopy.IndexOf(' ') < 0) argPath = noSpaceCopy;
+                        }
+                        catch { }
+                    }
+                }
+
+                if (Process.GetProcessesByName("StartMenu").Length > 0)
+                {
+                    RunHiddenCode(OpenShellExe, "-exit");
+                    Thread.Sleep(320);
+                }
+
+                RunHiddenCode(OpenShellExe, argPath.IndexOf(' ') >= 0 ? ("-xml \"" + argPath + "\"") : ("-xml " + argPath));
+                Thread.Sleep(220);
+
+                if (Process.GetProcessesByName("StartMenu").Length == 0)
+                {
+                    Process.Start(new ProcessStartInfo { FileName = OpenShellExe, Arguments = "-autorun", WindowStyle = ProcessWindowStyle.Hidden, UseShellExecute = true });
+                    Thread.Sleep(450);
+                }
+                RunHiddenCode(OpenShellExe, "-reloadsettings");
+                Thread.Sleep(150);
+                FlushOpenShellCachedMenuWindow();
+            }
+            catch { }
+        }
+
+        static void UpdateDwmConfigForGlassStrength(int glassPct, bool notifyLive)
+        {
+            try
+            {
+                string cfg = System.IO.Path.Combine(DwmDir, "data", "config.ini");
+                if (!File.Exists(cfg)) return;
+
+                int g = Math.Max(0, Math.Min(100, glassPct));
+                double t = g / 100.0;
+                int blurAmt = (g == 0) ? 0 : (int)Math.Round(7 + 15 * t);
+                double lumOp = (g == 0) ? 0.98 : Math.Max(0.18, 0.88 - 0.68 * t);
+                double glassInt = (g == 0) ? 0.98 : Math.Max(0.20, 0.90 - 0.68 * t);
+                uint alphaAct = (g == 0) ? 248U : (uint)Math.Round(226 - 188 * t);
+                uint alphaInact = (g == 0) ? 245U : (uint)Math.Round(210 - 178 * t);
+
+                uint actLight = (alphaAct << 24) | (2026739270U & 0x00FFFFFFU);
+                uint inactLight = (alphaInact << 24) | (1608961450U & 0x00FFFFFFU);
+                uint actDark = (alphaAct << 24) | (2438478354U & 0x00FFFFFFU);
+                uint inactDark = (alphaInact << 24) | (1765551132U & 0x00FFFFFFU);
+
+                string txt = File.ReadAllText(cfg, Encoding.UTF8);
+                Func<string, string, string, string> setKey = (src, k, val) =>
+                    Regex.IsMatch(src, @"(?m)^" + k + @"\s*=")
+                        ? Regex.Replace(src, @"(?m)^" + k + @"\s*=.*$", k + "=" + val)
+                        : (src.TrimEnd() + "\r\n" + k + "=" + val + "\r\n");
+
+                txt = setKey(txt, "overrideAccent", "true");
+                txt = setKey(txt, "blurAmount", blurAmt.ToString(CultureInfo.InvariantCulture));
+                txt = setKey(txt, "customBlurAmount", blurAmt.ToString(CultureInfo.InvariantCulture));
+                txt = setKey(txt, "luminosityOpacity", lumOp.ToString("0.00", CultureInfo.InvariantCulture));
+                txt = setKey(txt, "glassIntensity", glassInt.ToString("0.00", CultureInfo.InvariantCulture));
+                txt = setKey(txt, "activeBlendColor", actLight.ToString(CultureInfo.InvariantCulture));
+                txt = setKey(txt, "inactiveBlendColor", inactLight.ToString(CultureInfo.InvariantCulture));
+                txt = setKey(txt, "activeBlendColorDark", actDark.ToString(CultureInfo.InvariantCulture));
+                txt = setKey(txt, "inactiveBlendColorDark", inactDark.ToString(CultureInfo.InvariantCulture));
+
+                File.WriteAllText(cfg, txt, new UTF8Encoding(false));
+
+                if (notifyLive && IsDwmGlassRunning())
+                {
+                    foreach (string cls in new[] { "MDWMBlurGlassHostNotify", "DWMBlurGlassHostNotify" })
+                    {
+                        IntPtr hHost = Native.FindWindowEx(new IntPtr(-3), IntPtr.Zero, cls, null);
+                        if (hHost != IntPtr.Zero)
+                            Native.SendMessage(hHost, 0x8014, IntPtr.Zero, IntPtr.Zero);
+                    }
+                    Native.PostMessage(new IntPtr(0xFFFF), 0x031A, IntPtr.Zero, IntPtr.Zero);
+                }
+            }
+            catch { }
+        }
+
+        static string BuildGlassTaskbarBrushesXaml(string baseTheme, int glassPct)
+        {
+            int g = Math.Max(0, Math.Min(100, glassPct));
+            double t = g / 100.0;
+            string opStr = (g == 0 ? 1.0 : Math.Max(0.12, 0.96 - 0.82 * t)).ToString("0.##", CultureInfo.InvariantCulture);
+
+            if (baseTheme == "Windows Vista Aero")
+            {
+                string c0 = g == 0 ? "#FF7A8086" : "#cc939393";
+                string c1 = g == 0 ? "#FF3F454C" : "#b5454545";
+                string c2 = g == 0 ? "#FF12161B" : "#97000000";
+                string c3 = g == 0 ? "#FF0B0E12" : "#a2000000";
+                return
+                    "    <LinearGradientBrush x:Key=\"TaskbarBackground\" Opacity=\"" + opStr + "\" MappingMode=\"Absolute\" StartPoint=\"0,0\" EndPoint=\"0,26\">\r\n" +
+                    "        <GradientStop Color=\"" + c0 + "\" Offset=\"0.0\" />\r\n" +
+                    "        <GradientStop Color=\"" + c1 + "\" Offset=\"0.5\" />\r\n" +
+                    "        <GradientStop Color=\"" + c2 + "\" Offset=\"0.5\" />\r\n" +
+                    "        <GradientStop Color=\"" + c3 + "\" Offset=\"1.0\" />\r\n" +
+                    "    </LinearGradientBrush>\r\n" +
+                    "    <LinearGradientBrush x:Key=\"TaskbarVerticalBackground\" Opacity=\"" + opStr + "\" StartPoint=\"0,0\" EndPoint=\"1,0\">\r\n" +
+                    "        <GradientStop Color=\"" + c0 + "\" Offset=\"0.0\" />\r\n" +
+                    "        <GradientStop Color=\"" + c1 + "\" Offset=\"0.25\" />\r\n" +
+                    "        <GradientStop Color=\"" + c2 + "\" Offset=\"0.25\" />\r\n" +
+                    "        <GradientStop Color=\"" + c3 + "\" Offset=\"1.0\" />\r\n" +
+                    "    </LinearGradientBrush>\r\n";
+            }
+            if (baseTheme == "Windows Longhorn Aero")
+            {
+                string c0 = g == 0 ? "#FF4A5564" : "#CC4A5564";
+                string c1 = g == 0 ? "#FF343D49" : "#CC343D49";
+                string c2 = g == 0 ? "#FF1A2028" : "#DC1A2028";
+                string c3 = g == 0 ? "#FF12161D" : "#E612161D";
+                return
+                    "    <LinearGradientBrush x:Key=\"TaskbarBackground\" Opacity=\"" + opStr + "\" StartPoint=\"0,0\" EndPoint=\"0,1\">\r\n" +
+                    "        <GradientStop Color=\"" + c0 + "\" Offset=\"0.0\" />\r\n" +
+                    "        <GradientStop Color=\"" + c1 + "\" Offset=\"0.48\" />\r\n" +
+                    "        <GradientStop Color=\"" + c2 + "\" Offset=\"0.50\" />\r\n" +
+                    "        <GradientStop Color=\"" + c3 + "\" Offset=\"1.0\" />\r\n" +
+                    "    </LinearGradientBrush>\r\n" +
+                    "    <LinearGradientBrush x:Key=\"TaskbarVerticalBackground\" Opacity=\"" + opStr + "\" StartPoint=\"0,0\" EndPoint=\"1,0\">\r\n" +
+                    "        <GradientStop Color=\"" + c0 + "\" Offset=\"0.0\" />\r\n" +
+                    "        <GradientStop Color=\"" + c1 + "\" Offset=\"0.48\" />\r\n" +
+                    "        <GradientStop Color=\"" + c2 + "\" Offset=\"0.50\" />\r\n" +
+                    "        <GradientStop Color=\"" + c3 + "\" Offset=\"1.0\" />\r\n" +
+                    "    </LinearGradientBrush>\r\n";
+            }
+            if (baseTheme == "Windows 8 Metro")
+            {
+                int a = (g == 0) ? 255 : Math.Max(22, Math.Min(245, (int)Math.Round(235 * (1.0 - t * 0.89))));
+                string col = "#" + a.ToString("X2") + "141922";
+                return
+                    "    <SolidColorBrush x:Key=\"TaskbarBackground\" Color=\"" + col + "\" />\r\n" +
+                    "    <SolidColorBrush x:Key=\"TaskbarVerticalBackground\" Color=\"" + col + "\" />\r\n";
+            }
+            return "";
+        }
+
+        static string ResolveRetroBarThemeName(string baseTheme, string btnStyle, int glassPct = -1)
         {
             Directory.CreateDirectory(RetroBarThemesDir);
+            if (glassPct < 0) glassPct = GetSavedGlassStrength();
+            int g = Math.Max(0, Math.Min(100, glassPct));
+            double t = g / 100.0;
 
             if (baseTheme == "Windows 7 Aero")
             {
-                if (btnStyle == "IconOnly")
-                    return "Windows 7 Aero - Hidden Labels";
-                if (btnStyle == "CompactText")
+                string srcFile = (btnStyle == "IconOnly")
+                    ? System.IO.Path.Combine(RetroBarThemesDir, "Windows 7 Aero - Hidden Labels.xaml")
+                    : System.IO.Path.Combine(RetroBarThemesDir, "Windows 7 Aero - Shown Labels.xaml");
+
+                if (File.Exists(srcFile))
                 {
-                    string srcShown = System.IO.Path.Combine(RetroBarThemesDir, "Windows 7 Aero - Shown Labels.xaml");
-                    string dstCompactName = "Custom Compact - Windows 7 Aero";
-                    string dstCompactPath = System.IO.Path.Combine(RetroBarThemesDir, dstCompactName + ".xaml");
-                    if (File.Exists(srcShown))
+                    string raw = File.ReadAllText(srcFile, Encoding.UTF8);
+                    int tintAlpha = (g == 0) ? 255 : Math.Max(14, Math.Min(230, (int)Math.Round(205 * (1.0 - t * 0.91))));
+                    string rgbHex = (btnStyle == "IconOnly") ? "3c7eb1" : "4ea6e9";
+                    string tintHex = "#" + tintAlpha.ToString("X2") + rgbHex;
+                    string imgOp = (g == 0 ? 1.0 : Math.Max(0.18, 0.92 - 0.72 * t)).ToString("0.##", CultureInfo.InvariantCulture);
+
+                    raw = Regex.Replace(raw, @"(<SolidColorBrush\s+x:Key=""TaskbarTintColor""\s+Color="")#[0-9A-Fa-f]+(""\s*/>)", "${1}" + tintHex + "${2}");
+                    raw = Regex.Replace(raw, @"(<ImageBrush\s+x:Key=""Taskbar(?:Vertical)?Background""[\s\S]*?Opacity="")[^""]+("")", "${1}" + imgOp + "${2}");
+
+                    if (btnStyle == "CompactText" && raw.IndexOf("TaskButtonWidth", StringComparison.Ordinal) < 0)
                     {
-                        string raw = File.ReadAllText(srcShown, Encoding.UTF8);
                         int gt = raw.IndexOf('>');
-                        if (gt > 0 && raw.IndexOf("TaskButtonWidth", StringComparison.Ordinal) < 0)
+                        if (gt > 0)
                         {
                             string inject = "\r\n    <system:Double x:Key=\"TaskButtonWidth\">112</system:Double>\r\n    <system:Double x:Key=\"TaskButtonMinWidth\">52</system:Double>";
                             raw = raw.Substring(0, gt + 1) + inject + raw.Substring(gt + 1);
                         }
-                        File.WriteAllText(dstCompactPath, raw, new UTF8Encoding(false));
-                        return dstCompactName;
                     }
-                    return "Windows 7 Aero - Shown Labels Small Spacing";
+
+                    string dstWin7Name = "Custom Glass - Windows 7 Aero (" + btnStyle + ")";
+                    File.WriteAllText(System.IO.Path.Combine(RetroBarThemesDir, dstWin7Name + ".xaml"), raw, new UTF8Encoding(false));
+                    return dstWin7Name;
                 }
+
+                if (btnStyle == "IconOnly") return "Windows 7 Aero - Hidden Labels";
+                if (btnStyle == "CompactText") return "Windows 7 Aero - Shown Labels Small Spacing";
                 return "Windows 7 Aero - Shown Labels";
             }
 
+            string glassOverrideXaml = BuildGlassTaskbarBrushesXaml(baseTheme, g);
+
             if (btnStyle == "IconOnly")
             {
-                if (baseTheme == "Windows Vista Aero" && File.Exists(System.IO.Path.Combine(RetroBarThemesDir, "Windows Vista Aero - Hidden Labels.xaml")))
-                    return "Windows Vista Aero - Hidden Labels";
-
+                bool isVista = (baseTheme == "Windows Vista Aero");
                 bool isW8 = (baseTheme == "Windows 8 Metro");
-                string btnW = isW8 ? "48" : "36";
-                string iconSz = isW8 ? "22" : "16";
-                string centerStyles = isW8
+                string btnW = isW8 ? "48" : (isVista ? "42" : "36");
+                string iconSz = isW8 ? "22" : (isVista ? "20" : "16");
+                string centerStyles = (isW8 || isVista)
                     ? "    <Style TargetType=\"Button\" x:Key=\"TaskButton\" BasedOn=\"{StaticResource TaskButton}\">\r\n" +
                       "        <Setter Property=\"HorizontalContentAlignment\" Value=\"Center\" />\r\n" +
                       "    </Style>\r\n" +
@@ -2490,6 +2765,10 @@ namespace RetroThemeCenter
                       "    </Style>\r\n"
                     : "";
 
+                string mergeSrc = (isVista && File.Exists(System.IO.Path.Combine(RetroBarThemesDir, "Windows Vista Aero - Hidden Labels.xaml")))
+                    ? "Windows Vista Aero - Hidden Labels.xaml"
+                    : ("../BaseThemes/" + baseTheme + ".xaml");
+
                 string customName = "Custom IconOnly - " + baseTheme;
                 string customPath = System.IO.Path.Combine(RetroBarThemesDir, customName + ".xaml");
                 string xaml =
@@ -2497,10 +2776,11 @@ namespace RetroThemeCenter
                     "                    xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"\r\n" +
                     "                    xmlns:system=\"clr-namespace:System;assembly=mscorlib\">\r\n" +
                     "    <ResourceDictionary.MergedDictionaries>\r\n" +
-                    "        <ResourceDictionary Source=\"../BaseThemes/" + baseTheme + ".xaml\" />\r\n" +
+                    "        <ResourceDictionary Source=\"" + mergeSrc + "\" />\r\n" +
                     "    </ResourceDictionary.MergedDictionaries>\r\n" +
                     "    <system:Double x:Key=\"TaskButtonWidth\">" + btnW + "</system:Double>\r\n" +
                     "    <system:Double x:Key=\"TaskButtonMinWidth\">" + btnW + "</system:Double>\r\n" +
+                    glassOverrideXaml +
                     centerStyles +
                     "    <Style TargetType=\"Image\" x:Key=\"TaskIcon\">\r\n" +
                     "        <Setter Property=\"Width\" Value=\"" + iconSz + "\" />\r\n" +
@@ -2536,6 +2816,7 @@ namespace RetroThemeCenter
                     "    </ResourceDictionary.MergedDictionaries>\r\n" +
                     "    <system:Double x:Key=\"TaskButtonWidth\">" + maxW + "</system:Double>\r\n" +
                     "    <system:Double x:Key=\"TaskButtonMinWidth\">" + minW + "</system:Double>\r\n" +
+                    glassOverrideXaml +
                     "</ResourceDictionary>\r\n";
                 File.WriteAllText(customPath, xaml, new UTF8Encoding(false));
                 return customName;
@@ -2550,6 +2831,7 @@ namespace RetroThemeCenter
                     "    <ResourceDictionary.MergedDictionaries>\r\n" +
                     "        <ResourceDictionary Source=\"../BaseThemes/" + baseTheme + ".xaml\" />\r\n" +
                     "    </ResourceDictionary.MergedDictionaries>\r\n" +
+                    glassOverrideXaml +
                     "</ResourceDictionary>\r\n";
                 File.WriteAllText(customPath, xaml, new UTF8Encoding(false));
                 return customName;
@@ -2672,12 +2954,14 @@ namespace RetroThemeCenter
             };
         }
 
-        static void WriteRetroBarSettings(ThemePreset cfg, double scale, string btnStyle, bool multiMon)
+        static void WriteRetroBarSettings(ThemePreset cfg, double scale, string btnStyle, bool multiMon, int glassPct = -1)
         {
             Directory.CreateDirectory(RetroBarData);
-            string resolvedTheme = ResolveRetroBarThemeName(cfg.BaseRetroBarTheme, btnStyle);
+            if (glassPct < 0) glassPct = GetSavedGlassStrength();
+            string resolvedTheme = ResolveRetroBarThemeName(cfg.BaseRetroBarTheme, btnStyle, glassPct);
             Func<bool, string> b = v => v ? "true" : "false";
             bool showQl = cfg.Key != "Win95" && cfg.Key != "Win7" && cfg.Key != "Win81";
+            bool effectiveBlur = cfg.BlurBehind && (glassPct > 0);
             string scaleStr = scale.ToString("0.##", CultureInfo.InvariantCulture);
 
             string targetCulture, rbLang, osLang, dwmXml;
@@ -2694,8 +2978,8 @@ namespace RetroThemeCenter
                 "  \"ShowMultiMon\": " + b(multiMon) + ",\r\n" +
                 "  \"PeekAtDesktop\": " + b(cfg.BlurBehind) + ",\r\n" +
                 "  \"ShowTaskThumbnails\": " + b(cfg.Thumbnails) + ",\r\n" +
-                "  \"AllowBlurBehind\": " + b(cfg.BlurBehind) + ",\r\n" +
-                "  \"AllowAlternateMaximizedAppearance\": " + b(cfg.BlurBehind) + ",\r\n" +
+                "  \"AllowBlurBehind\": " + b(effectiveBlur) + ",\r\n" +
+                "  \"AllowAlternateMaximizedAppearance\": " + b(effectiveBlur) + ",\r\n" +
                 "  \"AllowFontSmoothing\": true,\r\n" +
                 "  \"AllowFontSmoothingMenu\": true,\r\n" +
                 "  \"CollapseNotifyIcons\": true,\r\n" +
@@ -2710,7 +2994,55 @@ namespace RetroThemeCenter
             File.WriteAllText(System.IO.Path.Combine(RetroBarData, "settings.json"), json, new UTF8Encoding(false));
         }
 
-        static string WriteOpenShellImportXml(ThemePreset cfg, string osLang)
+        static void ResolveOpenShellEffectiveGlass(ThemePreset cfg, int glassPct, out int enableGlass, out int glassOverride, out int glassOpacity, out string skinW7, out string[] skinOpts)
+        {
+            if (!cfg.BlurBehind)
+            {
+                enableGlass = 0;
+                glassOverride = cfg.GlassOverride;
+                glassOpacity = cfg.GlassOpacity;
+                skinW7 = cfg.SkinW7 ?? "Windows Aero";
+                skinOpts = cfg.SkinOptions;
+                return;
+            }
+
+            int g = Math.Max(0, Math.Min(100, glassPct));
+            if (g == 0)
+            {
+                enableGlass = 0;
+                glassOverride = 1;
+                glassOpacity = 100;
+                if (cfg.Key == "Longhorn")
+                {
+                    skinW7 = "Midnight";
+                    skinOpts = new[] { "USER_IMAGE=1", "SMALL_ICONS=0", "LARGE_FONT=0", "DISABLE_MASK=0", "OPAQUE=1", "TRANSPARENT_LESS=0", "TRANSPARENT_MORE=0" };
+                }
+                else
+                {
+                    skinW7 = "Windows 8";
+                    skinOpts = new[] { "USER_IMAGE=1", "SMALL_ICONS=0", "LARGE_FONT=0", "DISABLE_MASK=0", "OPAQUE=1", "GLASS_SHADOW=0", "WHITE_SUBMENUS=1" };
+                }
+                return;
+            }
+
+            enableGlass = 1;
+            glassOverride = 1;
+            // g=100% -> 0% solid overlay (max translucency); g=65% -> 28%; g=1% -> 84%
+            glassOpacity = Math.Max(0, Math.Min(92, (int)Math.Round((100 - g) * 0.82)));
+            if (cfg.Key == "Longhorn")
+            {
+                skinW7 = "Midnight";
+                skinOpts = new[] { "USER_IMAGE=1", "SMALL_ICONS=0", "LARGE_FONT=0", "DISABLE_MASK=1", "OPAQUE=0", "TRANSPARENT_LESS=0", "TRANSPARENT_MORE=1", "WHITE_SUBMENUS2=1" };
+            }
+            else
+            {
+                // Windows 8.skin7 in Win7 two-column layout provides low-alpha real frosted glass with crisp white left column & zero bottom shadow gap
+                skinW7 = "Windows 8";
+                skinOpts = new[] { "USER_IMAGE=1", "SMALL_ICONS=0", "LARGE_FONT=0", "DISABLE_MASK=1", "OPAQUE=0", "GLASS_SHADOW=0", "WHITE_SUBMENUS=1" };
+            }
+        }
+
+        static string WriteOpenShellImportXml(ThemePreset cfg, string osLang, double taskbarScale, int glassPct)
         {
             Directory.CreateDirectory(AppRoot);
             string xmlPath = System.IO.Path.Combine(AppRoot, "open_shell_active.xml");
@@ -2718,6 +3050,12 @@ namespace RetroThemeCenter
 
             string optTag = cfg.MenuStyle == "Classic1" ? "SkinOptionsC1"
                           : cfg.MenuStyle == "Classic2" ? "SkinOptionsC2" : "SkinOptionsW7";
+
+            int enableGlass, glassOverride, glassOpacity;
+            string effSkinW7;
+            string[] effOpts;
+            ResolveOpenShellEffectiveGlass(cfg, glassPct, out enableGlass, out glassOverride, out glassOpacity, out effSkinW7, out effOpts);
+            int vertOffset = ComputeOpenShellVerticalOffset(cfg, taskbarScale);
 
             string osVer = "4.4.198";
             try
@@ -2739,19 +3077,21 @@ namespace RetroThemeCenter
             sb.AppendLine("\t<SkinVariationC1 value=\"" + esc(cfg.SkinVariationC1 ?? "") + "\"/>");
             sb.AppendLine("\t<SkinC2 value=\"" + esc(cfg.SkinC2 ?? "Windows XP Luna") + "\"/>");
             sb.AppendLine("\t<SkinVariationC2 value=\"" + esc(cfg.SkinVariationC2 ?? "") + "\"/>");
-            sb.AppendLine("\t<SkinW7 value=\"" + esc(cfg.SkinW7 ?? "Windows Aero") + "\"/>");
+            sb.AppendLine("\t<SkinW7 value=\"" + esc(effSkinW7) + "\"/>");
             sb.AppendLine("\t<SkinVariationW7 value=\"" + esc(cfg.SkinVariationW7 ?? "") + "\"/>");
-            if (cfg.SkinOptions != null && cfg.SkinOptions.Length > 0)
+            if (effOpts != null && effOpts.Length > 0)
             {
                 sb.AppendLine("\t<" + optTag + ">");
-                foreach (var opt in cfg.SkinOptions)
+                foreach (var opt in effOpts)
                     sb.AppendLine("\t\t<Line>" + esc(opt) + "</Line>");
                 sb.AppendLine("\t</" + optTag + ">");
             }
             sb.AppendLine("\t<MenuCaption value=\"" + esc(cfg.MenuCaption ?? "Windows") + "\"/>");
-            sb.AppendLine("\t<GlassOverride value=\"" + cfg.GlassOverride + "\"/>");
-            sb.AppendLine("\t<GlassOpacity value=\"" + cfg.GlassOpacity + "\"/>");
+            sb.AppendLine("\t<EnableGlass value=\"" + enableGlass + "\"/>");
+            sb.AppendLine("\t<GlassOverride value=\"" + glassOverride + "\"/>");
+            sb.AppendLine("\t<GlassOpacity value=\"" + glassOpacity + "\"/>");
             sb.AppendLine("\t<GlassColor value=\"" + cfg.GlassColor + "\"/>");
+            sb.AppendLine("\t<VerticalMenuOffset value=\"" + vertOffset + "\"/>");
             sb.AppendLine("\t<EnableStartButton value=\"0\"/>");
             sb.AppendLine("\t<CustomTaskbar value=\"0\"/>");
             sb.AppendLine("\t<SkipMetro value=\"1\"/>");
@@ -2762,70 +3102,72 @@ namespace RetroThemeCenter
             return xmlPath;
         }
 
+        static void SyncOpenShellSettingsAndReload(ThemePreset cfg, string osLang, double scale, int glassPct)
+        {
+            TryCopyBundledOpenShellDllsToProgData();
+
+            int enableGlass, glassOverride, glassOpacity;
+            string effSkinW7;
+            string[] effOpts;
+            ResolveOpenShellEffectiveGlass(cfg, glassPct, out enableGlass, out glassOverride, out glassOpacity, out effSkinW7, out effOpts);
+            int vertOffset = ComputeOpenShellVerticalOffset(cfg, scale);
+
+            using (var shared = Registry.CurrentUser.CreateSubKey(@"Software\OpenShell\OpenShell\Settings"))
+            {
+                shared.SetValue("Language", osLang, RegistryValueKind.String);
+            }
+            using (var sm = Registry.CurrentUser.CreateSubKey(@"Software\OpenShell\StartMenu\Settings"))
+            {
+                sm.SetValue("MenuStyle", cfg.MenuStyle, RegistryValueKind.String);
+                sm.SetValue("SkinC1", cfg.SkinC1 ?? "Classic Skin", RegistryValueKind.String);
+                sm.SetValue("SkinVariationC1", cfg.SkinVariationC1 ?? "", RegistryValueKind.String);
+                sm.SetValue("SkinC2", cfg.SkinC2 ?? "Windows XP Luna", RegistryValueKind.String);
+                sm.SetValue("SkinVariationC2", cfg.SkinVariationC2 ?? "", RegistryValueKind.String);
+                sm.SetValue("SkinW7", effSkinW7, RegistryValueKind.String);
+                sm.SetValue("SkinVariationW7", cfg.SkinVariationW7 ?? "", RegistryValueKind.String);
+                sm.SetValue("MenuCaption", cfg.MenuCaption ?? "Windows", RegistryValueKind.String);
+                sm.SetValue("EnableGlass", enableGlass, RegistryValueKind.DWord);
+                sm.SetValue("GlassOverride", glassOverride, RegistryValueKind.DWord);
+                sm.SetValue("GlassOpacity", glassOpacity, RegistryValueKind.DWord);
+                sm.SetValue("GlassColor", cfg.GlassColor, RegistryValueKind.DWord);
+                sm.SetValue("VerticalMenuOffset", vertOffset, RegistryValueKind.DWord);
+                sm.SetValue("EnableStartButton", 0, RegistryValueKind.DWord);
+                sm.SetValue("CustomTaskbar", 0, RegistryValueKind.DWord);
+                sm.SetValue("SkipMetro", 1, RegistryValueKind.DWord);
+                sm.SetValue("OpenWindowsMenu", 0, RegistryValueKind.DWord);
+                sm.SetValue("Language", osLang, RegistryValueKind.String);
+
+                string optKey = cfg.MenuStyle == "Classic1" ? "SkinOptionsC1"
+                              : cfg.MenuStyle == "Classic2" ? "SkinOptionsC2" : "SkinOptionsW7";
+                if (effOpts != null)
+                    sm.SetValue(optKey, effOpts, RegistryValueKind.MultiString);
+            }
+
+            string osXmlPath = WriteOpenShellImportXml(cfg, osLang, scale, glassPct);
+            RunOpenShellXmlImportSafe(osXmlPath);
+        }
+
         static string ApplyPreset(ThemePreset cfg, double scale, string btnStyle, bool multiMon, bool applyWallpaperAndMenu)
         {
             UiText t = T();
+            int glassPct = GetSavedGlassStrength();
             SaveLastPresetKey(cfg.Key);
-            ApplyCrossPcSystemVisualOptimizations(cfg.BlurBehind);
+            ApplyCrossPcSystemVisualOptimizations(cfg.BlurBehind && glassPct > 0);
+            if (cfg.BlurBehind)
+                UpdateDwmConfigForGlassStrength(glassPct, true);
 
             GracefulStopRetroBar(false);
-            WriteRetroBarSettings(cfg, scale, btnStyle, multiMon);
+            WriteRetroBarSettings(cfg, scale, btnStyle, multiMon, glassPct);
 
             string targetCulture, rbLang, osLang, dwmXml;
             bool anyFb;
             ResolveAllThreePluginLanguages(GetSavedLangPref(), out targetCulture, out rbLang, out osLang, out dwmXml, out anyFb);
 
-            string prevOsLang = null;
-            string osXmlPath = null;
             if (applyWallpaperAndMenu)
             {
                 if (BundleWallpapers)
+                {
                     BackupOriginalNativeWallpaperIfNeeded();
-
-                TryCopyBundledOpenShellDllsToProgData();
-
-                try
-                {
-                    using (var kPrev = Registry.CurrentUser.OpenSubKey(@"Software\OpenShell\OpenShell\Settings", false))
-                    {
-                        if (kPrev != null) prevOsLang = Convert.ToString(kPrev.GetValue("Language"));
-                    }
-                }
-                catch { }
-
-                using (var shared = Registry.CurrentUser.CreateSubKey(@"Software\OpenShell\OpenShell\Settings"))
-                {
-                    shared.SetValue("Language", osLang, RegistryValueKind.String);
-                }
-                using (var sm = Registry.CurrentUser.CreateSubKey(@"Software\OpenShell\StartMenu\Settings"))
-                {
-                    sm.SetValue("MenuStyle", cfg.MenuStyle, RegistryValueKind.String);
-                    sm.SetValue("SkinC1", cfg.SkinC1 ?? "Classic Skin", RegistryValueKind.String);
-                    sm.SetValue("SkinVariationC1", cfg.SkinVariationC1 ?? "", RegistryValueKind.String);
-                    sm.SetValue("SkinC2", cfg.SkinC2 ?? "Windows XP Luna", RegistryValueKind.String);
-                    sm.SetValue("SkinVariationC2", cfg.SkinVariationC2 ?? "", RegistryValueKind.String);
-                    sm.SetValue("SkinW7", cfg.SkinW7 ?? "Windows Aero", RegistryValueKind.String);
-                    sm.SetValue("SkinVariationW7", cfg.SkinVariationW7 ?? "", RegistryValueKind.String);
-                    sm.SetValue("MenuCaption", cfg.MenuCaption ?? "Windows", RegistryValueKind.String);
-                    sm.SetValue("GlassOverride", cfg.GlassOverride, RegistryValueKind.DWord);
-                    sm.SetValue("GlassOpacity", cfg.GlassOpacity, RegistryValueKind.DWord);
-                    sm.SetValue("GlassColor", cfg.GlassColor, RegistryValueKind.DWord);
-                    sm.SetValue("EnableStartButton", 0, RegistryValueKind.DWord);
-                    sm.SetValue("CustomTaskbar", 0, RegistryValueKind.DWord);
-                    sm.SetValue("SkipMetro", 1, RegistryValueKind.DWord);
-                    sm.SetValue("OpenWindowsMenu", 0, RegistryValueKind.DWord);
-                    sm.SetValue("Language", osLang, RegistryValueKind.String);
-
-                    string optKey = cfg.MenuStyle == "Classic1" ? "SkinOptionsC1"
-                                  : cfg.MenuStyle == "Classic2" ? "SkinOptionsC2" : "SkinOptionsW7";
-                    if (cfg.SkinOptions != null)
-                        sm.SetValue(optKey, cfg.SkinOptions, RegistryValueKind.MultiString);
-                }
-
-                osXmlPath = WriteOpenShellImportXml(cfg, osLang);
-
-                if (BundleWallpapers)
-                {
                     string wpPath = System.IO.Path.Combine(WallpapersDir, cfg.WallpaperRelPath);
                     SetWallpaper(wpPath);
                 }
@@ -2834,21 +3176,10 @@ namespace RetroThemeCenter
             if (File.Exists(RetroBarExe))
                 Process.Start(new ProcessStartInfo { FileName = RetroBarExe, UseShellExecute = true });
 
-            if (applyWallpaperAndMenu && File.Exists(OpenShellExe))
+            if (File.Exists(OpenShellExe))
             {
-                bool langChanged = !string.Equals(prevOsLang ?? "", osLang, StringComparison.OrdinalIgnoreCase);
-                if (langChanged && Process.GetProcessesByName("StartMenu").Length > 0)
-                {
-                    RunHiddenCode(OpenShellExe, "-exit");
-                    Thread.Sleep(350);
-                }
-                if (Process.GetProcessesByName("StartMenu").Length == 0)
-                {
-                    Process.Start(new ProcessStartInfo { FileName = OpenShellExe, UseShellExecute = true });
-                    Thread.Sleep(450);
-                }
-                if (!string.IsNullOrEmpty(osXmlPath) && File.Exists(osXmlPath))
-                    RunHiddenCode(OpenShellExe, "-xml \"" + osXmlPath + "\"");
+                if (applyWallpaperAndMenu || Process.GetProcessesByName("StartMenu").Length > 0)
+                    SyncOpenShellSettingsAndReload(cfg, osLang, scale, glassPct);
             }
 
             string styleText = btnStyle == "IconOnly" ? t.StyleShortIconOnly : (btnStyle == "CompactText" ? t.StyleShortCompact : t.StyleShortClassic);
@@ -3185,48 +3516,69 @@ namespace RetroThemeCenter
                     <RowDefinition Height='*'/>
                 </Grid.RowDefinitions>
 
-                <Border Grid.Row='0' Background='#FFFFFF' BorderBrush='#DCE4EE' BorderThickness='1' CornerRadius='10' Padding='12,9' Margin='0,0,0,10'>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width='Auto'/>
-                            <ColumnDefinition Width='166'/>
-                            <ColumnDefinition Width='Auto'/>
-                            <ColumnDefinition Width='146'/>
-                            <ColumnDefinition Width='Auto'/>
-                            <ColumnDefinition Width='*'/>
-                            <ColumnDefinition Width='Auto'/>
-                        </Grid.ColumnDefinitions>
+                <Border Grid.Row='0' Background='#FFFFFF' BorderBrush='#DCE4EE' BorderThickness='1' CornerRadius='10' Padding='12,8' Margin='0,0,0,9'>
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width='Auto'/>
+                                <ColumnDefinition Width='166'/>
+                                <ColumnDefinition Width='Auto'/>
+                                <ColumnDefinition Width='146'/>
+                                <ColumnDefinition Width='Auto'/>
+                                <ColumnDefinition Width='*'/>
+                                <ColumnDefinition Width='Auto'/>
+                            </Grid.ColumnDefinitions>
 
-                        <TextBlock Grid.Column='0' Text='" + E(t.LblTaskbarStyle) + @"' VerticalAlignment='Center' Foreground='#334155' FontWeight='SemiBold' FontSize='12.3' Margin='0,0,6,0'/>
-                        <ComboBox x:Name='CmbBtnStyle' Grid.Column='1' Height='30' VerticalContentAlignment='Center' FontSize='12.2'>
-                            <ComboBoxItem Content='" + E(t.StyleIconOnly) + @"' Tag='IconOnly' IsSelected='True'/>
-                            <ComboBoxItem Content='" + E(t.StyleCompactText) + @"' Tag='CompactText'/>
-                            <ComboBoxItem Content='" + E(t.StyleClassicText) + @"' Tag='ClassicText'/>
-                        </ComboBox>
+                            <TextBlock Grid.Column='0' Text='" + E(t.LblTaskbarStyle) + @"' VerticalAlignment='Center' Foreground='#334155' FontWeight='SemiBold' FontSize='12.3' Margin='0,0,6,0'/>
+                            <ComboBox x:Name='CmbBtnStyle' Grid.Column='1' Height='30' VerticalContentAlignment='Center' FontSize='12.2'>
+                                <ComboBoxItem Content='" + E(t.StyleIconOnly) + @"' Tag='IconOnly' IsSelected='True'/>
+                                <ComboBoxItem Content='" + E(t.StyleCompactText) + @"' Tag='CompactText'/>
+                                <ComboBoxItem Content='" + E(t.StyleClassicText) + @"' Tag='ClassicText'/>
+                            </ComboBox>
 
-                        <TextBlock Grid.Column='2' Text='" + E(t.LblScale) + @"' VerticalAlignment='Center' Foreground='#334155' FontWeight='SemiBold' FontSize='12.3' Margin='12,0,6,0'/>
-                        <ComboBox x:Name='CmbScale' Grid.Column='3' Height='30' VerticalContentAlignment='Center' FontSize='12.2'>
-                            <ComboBoxItem Content='" + E(t.ScaleAuto) + @"' Tag='Auto'/>
-                            <ComboBoxItem Content='" + E(t.Scale100) + @"' Tag='1.0'/>
-                            <ComboBoxItem Content='" + E(t.Scale120) + @"' Tag='1.2' IsSelected='True'/>
-                            <ComboBoxItem Content='" + E(t.Scale125) + @"' Tag='1.25'/>
-                            <ComboBoxItem Content='" + E(t.Scale150) + @"' Tag='1.5'/>
-                        </ComboBox>
+                            <TextBlock Grid.Column='2' Text='" + E(t.LblScale) + @"' VerticalAlignment='Center' Foreground='#334155' FontWeight='SemiBold' FontSize='12.3' Margin='12,0,6,0'/>
+                            <ComboBox x:Name='CmbScale' Grid.Column='3' Height='30' VerticalContentAlignment='Center' FontSize='12.2'>
+                                <ComboBoxItem Content='" + E(t.ScaleAuto) + @"' Tag='Auto'/>
+                                <ComboBoxItem Content='" + E(t.Scale100) + @"' Tag='1.0'/>
+                                <ComboBoxItem Content='" + E(t.Scale120) + @"' Tag='1.2' IsSelected='True'/>
+                                <ComboBoxItem Content='" + E(t.Scale125) + @"' Tag='1.25'/>
+                                <ComboBoxItem Content='" + E(t.Scale150) + @"' Tag='1.5'/>
+                            </ComboBox>
 
-                        <CheckBox x:Name='ChkMultiMon' Grid.Column='4' Content='" + E(t.ChkMultiMon) + @"' IsChecked='True' VerticalAlignment='Center' VerticalContentAlignment='Center' FontSize='12' Foreground='#334155' FontWeight='SemiBold' Margin='12,0,8,0' ToolTip='" + E(t.ChkMultiMonTip) + @"'/>
+                            <CheckBox x:Name='ChkMultiMon' Grid.Column='4' Content='" + E(t.ChkMultiMon) + @"' IsChecked='True' VerticalAlignment='Center' VerticalContentAlignment='Center' FontSize='12' Foreground='#334155' FontWeight='SemiBold' Margin='12,0,8,0' ToolTip='" + E(t.ChkMultiMonTip) + @"'/>
 
-                        <Button x:Name='BtnWin11Top' Grid.Column='6' Height='30' Padding='12,0' ToolTip='" + E(t.BtnRestoreNativeTip) + @"'>
-                            <StackPanel Orientation='Horizontal'>
-                                <Canvas Width='14' Height='14' Margin='0,0,6,0' VerticalAlignment='Center'>
-                                    <Rectangle Canvas.Left='0' Canvas.Top='0' Width='6' Height='6' Fill='#0078D4'/>
-                                    <Rectangle Canvas.Left='7.5' Canvas.Top='0' Width='6' Height='6' Fill='#2899F5'/>
-                                    <Rectangle Canvas.Left='0' Canvas.Top='7.5' Width='6' Height='6' Fill='#0066B8'/>
-                                    <Rectangle Canvas.Left='7.5' Canvas.Top='7.5' Width='6' Height='6' Fill='#1A86E0'/>
-                                </Canvas>
-                                <TextBlock Text='" + E(t.BtnRestoreNative) + @"' FontSize='12'/>
-                            </StackPanel>
-                        </Button>
-                    </Grid>
+                            <Button x:Name='BtnWin11Top' Grid.Column='6' Height='30' Padding='12,0' ToolTip='" + E(t.BtnRestoreNativeTip) + @"'>
+                                <StackPanel Orientation='Horizontal'>
+                                    <Canvas Width='14' Height='14' Margin='0,0,6,0' VerticalAlignment='Center'>
+                                        <Rectangle Canvas.Left='0' Canvas.Top='0' Width='6' Height='6' Fill='#0078D4'/>
+                                        <Rectangle Canvas.Left='7.5' Canvas.Top='0' Width='6' Height='6' Fill='#2899F5'/>
+                                        <Rectangle Canvas.Left='0' Canvas.Top='7.5' Width='6' Height='6' Fill='#0066B8'/>
+                                        <Rectangle Canvas.Left='7.5' Canvas.Top='7.5' Width='6' Height='6' Fill='#1A86E0'/>
+                                    </Canvas>
+                                    <TextBlock Text='" + E(t.BtnRestoreNative) + @"' FontSize='12'/>
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+
+                        <Border BorderBrush='#EEF2F6' BorderThickness='0,1,0,0' Margin='0,7,0,0' Padding='0,6,0,0'>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width='Auto'/>
+                                    <ColumnDefinition Width='*'/>
+                                    <ColumnDefinition Width='46'/>
+                                    <ColumnDefinition Width='Auto'/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column='0' Text='" + E(t.LblUnifiedGlass) + @"' VerticalAlignment='Center' Foreground='#334155' FontWeight='SemiBold' FontSize='12.1' Margin='0,0,8,0'/>
+                                <Slider x:Name='SldGlassTab1' Grid.Column='1' Minimum='0' Maximum='100' Value='65' TickFrequency='5' IsMoveToPointEnabled='True' VerticalAlignment='Center' Margin='0,0,6,0' Cursor='Hand'/>
+                                <TextBlock x:Name='TxtGlassPctTab1' Grid.Column='2' Text='65%' VerticalAlignment='Center' HorizontalAlignment='Center' FontWeight='Bold' FontSize='12.3' Foreground='#0F6CBD'/>
+                                <StackPanel Grid.Column='3' Orientation='Horizontal' VerticalAlignment='Center' Margin='4,0,0,0'>
+                                    <Button x:Name='BtnGlass0Tab1' Content='" + E(t.GlassPresetOff) + @"' Height='24' Padding='8,0' FontSize='11.2' Margin='0,0,5,0'/>
+                                    <Button x:Name='BtnGlass65Tab1' Content='" + E(t.GlassPresetClassic) + @"' Height='24' Padding='8,0' FontSize='11.2' Margin='0,0,5,0'/>
+                                    <Button x:Name='BtnGlass100Tab1' Content='" + E(t.GlassPresetFull) + @"' Height='24' Padding='8,0' FontSize='11.2'/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
                 </Border>
 
                 <ScrollViewer Grid.Row='1' VerticalScrollBarVisibility='Auto' Padding='0,0,4,0'>
@@ -3288,20 +3640,41 @@ namespace RetroThemeCenter
                     </Border>
 
                     <TextBlock x:Name='TxtDwmHeader' Text='" + E(BundleWallpapers ? t.DwmHeaderFull : t.DwmHeaderNoWp) + @"' Foreground='#334155' FontSize='13.5' FontWeight='Bold' Margin='2,0,0,8'/>
-                    <Border Background='#FFFFFF' BorderBrush='#DCE4EE' BorderThickness='1' CornerRadius='12' Padding='18,16'>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width='*'/>
-                                <ColumnDefinition Width='Auto'/>
-                                <ColumnDefinition Width='Auto'/>
-                            </Grid.ColumnDefinitions>
-                            <StackPanel Grid.Column='0' VerticalAlignment='Center'>
-                                <TextBlock x:Name='TxtGlassState' Text='" + E(t.DwmStateChecking) + @"' FontSize='14.5' FontWeight='Bold' Foreground='#0F172A'/>
-                                <TextBlock Text='" + E(t.DwmDesc) + @"' TextWrapping='Wrap' FontSize='11.5' Foreground='#64748B' Margin='0,5,14,0'/>
-                            </StackPanel>
-                            <Button x:Name='BtnToggleGlass' Grid.Column='1' Content='" + E(t.BtnEnableGlass) + @"' MinWidth='126' Padding='16,0' Height='38' Margin='0,0,10,0'/>
-                            <Button x:Name='BtnOpenDwmGui' Grid.Column='2' Content='" + E(t.BtnOpenDwmGui) + @"' Height='38' Padding='14,0'/>
-                        </Grid>
+                    <Border Background='#FFFFFF' BorderBrush='#DCE4EE' BorderThickness='1' CornerRadius='12' Padding='18,14'>
+                        <StackPanel>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width='*'/>
+                                    <ColumnDefinition Width='Auto'/>
+                                    <ColumnDefinition Width='Auto'/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column='0' VerticalAlignment='Center'>
+                                    <TextBlock x:Name='TxtGlassState' Text='" + E(t.DwmStateChecking) + @"' FontSize='14.5' FontWeight='Bold' Foreground='#0F172A'/>
+                                    <TextBlock Text='" + E(t.DwmDesc) + @"' TextWrapping='Wrap' FontSize='11.5' Foreground='#64748B' Margin='0,4,14,0'/>
+                                </StackPanel>
+                                <Button x:Name='BtnToggleGlass' Grid.Column='1' Content='" + E(t.BtnEnableGlass) + @"' MinWidth='126' Padding='16,0' Height='36' Margin='0,0,10,0'/>
+                                <Button x:Name='BtnOpenDwmGui' Grid.Column='2' Content='" + E(t.BtnOpenDwmGui) + @"' Height='36' Padding='14,0'/>
+                            </Grid>
+
+                            <Border BorderBrush='#EEF2F6' BorderThickness='0,1,0,0' Margin='0,11,0,0' Padding='0,10,0,0'>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width='Auto'/>
+                                        <ColumnDefinition Width='*'/>
+                                        <ColumnDefinition Width='48'/>
+                                        <ColumnDefinition Width='Auto'/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column='0' Text='" + E(t.LblUnifiedGlass) + @"' VerticalAlignment='Center' Foreground='#334155' FontWeight='SemiBold' FontSize='12.3' Margin='0,0,10,0'/>
+                                    <Slider x:Name='SldGlassTab2' Grid.Column='1' Minimum='0' Maximum='100' Value='65' TickFrequency='5' IsMoveToPointEnabled='True' VerticalAlignment='Center' Margin='0,0,8,0' Cursor='Hand'/>
+                                    <TextBlock x:Name='TxtGlassPctTab2' Grid.Column='2' Text='65%' VerticalAlignment='Center' HorizontalAlignment='Center' FontWeight='Bold' FontSize='12.8' Foreground='#0F6CBD'/>
+                                    <StackPanel Grid.Column='3' Orientation='Horizontal' VerticalAlignment='Center' Margin='6,0,0,0'>
+                                        <Button x:Name='BtnGlass0Tab2' Content='" + E(t.GlassPresetOff) + @"' Height='26' Padding='10,0' FontSize='11.5' Margin='0,0,6,0'/>
+                                        <Button x:Name='BtnGlass65Tab2' Content='" + E(t.GlassPresetClassic) + @"' Height='26' Padding='10,0' FontSize='11.5' Margin='0,0,6,0'/>
+                                        <Button x:Name='BtnGlass100Tab2' Content='" + E(t.GlassPresetFull) + @"' Height='26' Padding='10,0' FontSize='11.5'/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
                     </Border>
                 </StackPanel>
             </ScrollViewer>
@@ -3744,6 +4117,22 @@ namespace RetroThemeCenter
             var btnVisitOs          = (Button)rootGrid.FindName("BtnVisitOs");
             var btnVisitDwm         = (Button)rootGrid.FindName("BtnVisitDwm");
 
+            var sldGlassTab1        = (Slider)rootGrid.FindName("SldGlassTab1");
+            var sldGlassTab2        = (Slider)rootGrid.FindName("SldGlassTab2");
+            var txtGlassPctTab1     = (TextBlock)rootGrid.FindName("TxtGlassPctTab1");
+            var txtGlassPctTab2     = (TextBlock)rootGrid.FindName("TxtGlassPctTab2");
+            var btnGlass0Tab1       = (Button)rootGrid.FindName("BtnGlass0Tab1");
+            var btnGlass65Tab1      = (Button)rootGrid.FindName("BtnGlass65Tab1");
+            var btnGlass100Tab1     = (Button)rootGrid.FindName("BtnGlass100Tab1");
+            var btnGlass0Tab2       = (Button)rootGrid.FindName("BtnGlass0Tab2");
+            var btnGlass65Tab2      = (Button)rootGrid.FindName("BtnGlass65Tab2");
+            var btnGlass100Tab2     = (Button)rootGrid.FindName("BtnGlass100Tab2");
+
+            foreach (var gb in new[] { btnGlass0Tab1, btnGlass65Tab1, btnGlass100Tab1, btnGlass0Tab2, btnGlass65Tab2, btnGlass100Tab2 })
+            {
+                if (gb != null) gb.Style = styleSecondary;
+            }
+
             btnOpenProjRepo.Style     = styleSecondary;
             btnOpenProjReleases.Style = styleSecondary;
             btnSmartSelfUpdate.Style  = styleSecondary;
@@ -3976,9 +4365,10 @@ namespace RetroThemeCenter
             Action refreshAllStates = () =>
             {
                 bool isOn = IsDwmGlassRunning();
-                glassBadgeText.Text = isOn ? t.GlassBadgeOn : t.GlassBadgeOff;
+                int curGlassPct = GetSavedGlassStrength();
+                glassBadgeText.Text = isOn ? (t.GlassBadgeOn + " (" + curGlassPct + "%)") : t.GlassBadgeOff;
                 glassDot.Fill = isOn ? Brushes.LimeGreen : Brushes.LightGray;
-                txtGlassState.Text = isOn ? t.DwmStateOn : t.DwmStateOff;
+                txtGlassState.Text = isOn ? (t.DwmStateOn + " (" + curGlassPct + "%)") : t.DwmStateOff;
                 btnToggleGlass.Content = isOn ? t.BtnDisableGlass : t.BtnEnableGlass;
                 btnToggleGlass.Background = isOn ? br("#DC2626") : br("#0F6CBD");
 
@@ -4346,6 +4736,125 @@ namespace RetroThemeCenter
             btnToggleGlass.Click += (s, e) => toggleDwmGlass();
             if (glassBadge != null)
                 glassBadge.MouseLeftButtonUp += (s, e) => toggleDwmGlass();
+
+            // Synchronized 0%-100% 3-Way Unified Aero Glass Controls (Tab 1 + Tab 2 -> RetroBar + Open-Shell + DWMBlurGlass)
+            bool syncingGlassUi = true;
+            int initGlassPct = GetSavedGlassStrength();
+            int lastAppliedGlassPct = initGlassPct;
+            if (sldGlassTab1 != null) sldGlassTab1.Value = initGlassPct;
+            if (sldGlassTab2 != null) sldGlassTab2.Value = initGlassPct;
+            if (txtGlassPctTab1 != null) txtGlassPctTab1.Text = initGlassPct + "%";
+            if (txtGlassPctTab2 != null) txtGlassPctTab2.Text = initGlassPct + "%";
+            syncingGlassUi = false;
+
+            Action<int> syncGlassUiOnly = pct =>
+            {
+                if (syncingGlassUi) return;
+                syncingGlassUi = true;
+                pct = Math.Max(0, Math.Min(100, pct));
+                if (sldGlassTab1 != null && (int)Math.Round(sldGlassTab1.Value) != pct) sldGlassTab1.Value = pct;
+                if (sldGlassTab2 != null && (int)Math.Round(sldGlassTab2.Value) != pct) sldGlassTab2.Value = pct;
+                if (txtGlassPctTab1 != null) txtGlassPctTab1.Text = pct + "%";
+                if (txtGlassPctTab2 != null) txtGlassPctTab2.Text = pct + "%";
+                syncingGlassUi = false;
+            };
+
+            Action<int, bool> applyUnifiedGlassStrength = (pct, forceApply) =>
+            {
+                pct = Math.Max(0, Math.Min(100, pct));
+                syncGlassUiOnly(pct);
+                if (!forceApply && pct == lastAppliedGlassPct) return;
+                lastAppliedGlassPct = pct;
+                SaveGlassStrength(pct);
+
+                string lastKey = GetSavedLastPresetKey();
+                ThemePreset activeCfg = presetList.FirstOrDefault(x => x.Key == lastKey) ?? presetList[0];
+                string st = getSelectedBtnStyle();
+                double sc = ParseScaleTag(getSelectedScaleTag());
+                bool mm = chkMultiMon.IsChecked == true;
+
+                // 1. Update DWMBlurGlass config.ini blend alpha, blur radius & overrideAccent=true
+                UpdateDwmConfigForGlassStrength(pct, true);
+
+                // 2. Update RetroBar taskbar XAML brush opacity & AllowBlurBehind
+                if (Process.GetProcessesByName("RetroBar").Length > 0)
+                {
+                    if (activeCfg.BlurBehind)
+                    {
+                        GracefulStopRetroBar(false);
+                        WriteRetroBarSettings(activeCfg, sc, st, mm, pct);
+                        if (File.Exists(RetroBarExe))
+                            Process.Start(new ProcessStartInfo { FileName = RetroBarExe, UseShellExecute = true });
+                    }
+                    else
+                    {
+                        WriteRetroBarSettings(activeCfg, sc, st, mm, pct);
+                    }
+                }
+                else
+                {
+                    WriteRetroBarSettings(activeCfg, sc, st, mm, pct);
+                }
+
+                // 3. Update Open-Shell Start Menu glass opacity, DISABLE_MASK & flush VerticalMenuOffset
+                if (activeCfg.BlurBehind && File.Exists(OpenShellExe) && Process.GetProcessesByName("StartMenu").Length > 0)
+                {
+                    string targetCulture, rbLang, osLang, dwmXml;
+                    bool anyFb;
+                    ResolveAllThreePluginLanguages(GetSavedLangPref(), out targetCulture, out rbLang, out osLang, out dwmXml, out anyFb);
+                    SyncOpenShellSettingsAndReload(activeCfg, osLang, sc, pct);
+                }
+
+                // 4. Start or stop DWMBlurGlass engine if crossing 0% <-> >0% boundary
+                bool dwmRunning = IsDwmGlassRunning();
+                if (pct == 0 && dwmRunning)
+                {
+                    setDeployButtonsEnabled(false);
+                    RunSelfElevatedAsync(window, txtStatus, refreshAllStates, t.StatusDwmTurningOff, "--dwm-off", ok =>
+                    {
+                        hideTab3Progress();
+                        setDeployButtonsEnabled(true);
+                        refreshAllStates();
+                        txtStatus.Text = string.Format(t.StatusAppliedGlassPctFmt, pct, DateTime.Now.ToString("HH:mm:ss"));
+                    }, updateTab3Progress);
+                    return;
+                }
+                else if (pct > 0 && activeCfg.BlurBehind && !dwmRunning && File.Exists(DwmHostExe))
+                {
+                    string initMsg = AreCurrentOsDwmSymbolsReady() ? t.StatusDwmTurningOn : t.StatusDwmFirstSymOn;
+                    setDeployButtonsEnabled(false);
+                    RunSelfElevatedAsync(window, txtStatus, refreshAllStates, initMsg, "--dwm-on", ok =>
+                    {
+                        hideTab3Progress();
+                        setDeployButtonsEnabled(true);
+                        refreshAllStates();
+                        txtStatus.Text = string.Format(t.StatusAppliedGlassPctFmt, pct, DateTime.Now.ToString("HH:mm:ss"));
+                    }, updateTab3Progress);
+                    return;
+                }
+
+                refreshAllStates();
+                txtStatus.Text = string.Format(t.StatusAppliedGlassPctFmt, pct, DateTime.Now.ToString("HH:mm:ss"));
+            };
+
+            if (sldGlassTab1 != null)
+            {
+                sldGlassTab1.ValueChanged += (s, e) => syncGlassUiOnly((int)Math.Round(sldGlassTab1.Value));
+                sldGlassTab1.PreviewMouseLeftButtonUp += (s, e) => applyUnifiedGlassStrength((int)Math.Round(sldGlassTab1.Value), false);
+                sldGlassTab1.KeyUp += (s, e) => applyUnifiedGlassStrength((int)Math.Round(sldGlassTab1.Value), false);
+            }
+            if (sldGlassTab2 != null)
+            {
+                sldGlassTab2.ValueChanged += (s, e) => syncGlassUiOnly((int)Math.Round(sldGlassTab2.Value));
+                sldGlassTab2.PreviewMouseLeftButtonUp += (s, e) => applyUnifiedGlassStrength((int)Math.Round(sldGlassTab2.Value), false);
+                sldGlassTab2.KeyUp += (s, e) => applyUnifiedGlassStrength((int)Math.Round(sldGlassTab2.Value), false);
+            }
+            if (btnGlass0Tab1 != null)   btnGlass0Tab1.Click   += (s, e) => applyUnifiedGlassStrength(0, true);
+            if (btnGlass65Tab1 != null)  btnGlass65Tab1.Click  += (s, e) => applyUnifiedGlassStrength(65, true);
+            if (btnGlass100Tab1 != null) btnGlass100Tab1.Click += (s, e) => applyUnifiedGlassStrength(100, true);
+            if (btnGlass0Tab2 != null)   btnGlass0Tab2.Click   += (s, e) => applyUnifiedGlassStrength(0, true);
+            if (btnGlass65Tab2 != null)  btnGlass65Tab2.Click  += (s, e) => applyUnifiedGlassStrength(65, true);
+            if (btnGlass100Tab2 != null) btnGlass100Tab2.Click += (s, e) => applyUnifiedGlassStrength(100, true);
 
             btnOpenDwmGui.Click += (s, e) =>
             {
