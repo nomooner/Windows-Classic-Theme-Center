@@ -1,0 +1,3837 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Security;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Web.Script.Serialization;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Markup;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using System.Xml;
+using Microsoft.Win32;
+
+namespace RetroThemeCenter
+{
+    public static class Native
+    {
+        [DllImport("user32.dll", CharSet = CharSet.Auto)]
+        public static extern int SystemParametersInfo(int uAction, int uParam, string lpvParam, int fuWinIni);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern IntPtr FindWindow(string cls, string title);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr childAfter, string cls, string title);
+
+        [DllImport("user32.dll")]
+        public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        public static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        public static extern bool DeleteFile(string lpFileName);
+    }
+
+    public class ThemePreset
+    {
+        public string Key;
+        public string DisplayName;
+        public string Subtitle;
+        public string IconKind;
+        public string BaseRetroBarTheme;
+        public bool BlurBehind;
+        public bool Thumbnails;
+        public bool ShowDesktopBtn;
+        public string MenuStyle;
+        public string SkinC1;
+        public string SkinVariationC1;
+        public string SkinC2;
+        public string SkinVariationC2;
+        public string SkinW7;
+        public string SkinVariationW7;
+        public string[] SkinOptions;
+        public string MenuCaption;
+        public int GlassOverride;
+        public int GlassOpacity;
+        public int GlassColor;
+        public string WallpaperRelPath;
+    }
+
+    public class OnlineReleaseInfo
+    {
+        public string Tag = "";
+        public string DownloadUrl = "";
+        public string Error = "";
+    }
+
+    public class Program
+    {
+        static readonly string LocalApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        static readonly string ProgData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+        static readonly string ProgFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        static readonly string Sys32Dir = Environment.GetFolderPath(Environment.SpecialFolder.System);
+
+        static readonly string AppRoot = System.IO.Path.Combine(LocalApp, "RetroThemeCenter");
+        static readonly string RetroBarDir = System.IO.Path.Combine(AppRoot, "RetroBar");
+        static readonly string RetroBarExe = System.IO.Path.Combine(RetroBarDir, "RetroBar.exe");
+        static readonly string RetroBarData = System.IO.Path.Combine(LocalApp, "RetroBar");
+        static readonly string RetroBarThemesDir = System.IO.Path.Combine(RetroBarData, "Themes");
+        static readonly string WallpapersDir = System.IO.Path.Combine(AppRoot, "Wallpapers");
+        static readonly string OpenShellInstaller = System.IO.Path.Combine(AppRoot, "OpenShell", "OpenShellSetup_4_4_198.exe");
+        static readonly string OpenShellBundledLangDir = System.IO.Path.Combine(AppRoot, "OpenShell", "Languages");
+        static readonly string OpenShellInstallDir = System.IO.Path.Combine(ProgFiles, "Open-Shell");
+        static readonly string OpenShellExe = System.IO.Path.Combine(OpenShellInstallDir, "StartMenu.exe");
+        static readonly string OpenShellProgDataLangDir = System.IO.Path.Combine(ProgData, "OpenShell", "Languages");
+        static readonly string DwmDir = System.IO.Path.Combine(ProgData, "DWMBlurGlass", "Release");
+        static readonly string DwmHostExe = System.IO.Path.Combine(DwmDir, "DWMBlurGlassHost.dll");
+        static readonly string DwmGuiExe = System.IO.Path.Combine(DwmDir, "DWMBlurGlassGUI.exe");
+        static readonly string DwmLangDir = System.IO.Path.Combine(DwmDir, "data", "lang");
+        static readonly string DwmLangTemplatesDir = System.IO.Path.Combine(DwmLangDir, "_templates");
+        static readonly string UserDwmLangTemplatesDir = System.IO.Path.Combine(AppRoot, "DwmLangTemplates");
+#if NO_WALLPAPERS
+        static readonly bool BundleWallpapers = false;
+        static readonly string PayloadMarker = System.IO.Path.Combine(AppRoot, "payload_nowp_v10.txt");
+#else
+        static readonly bool BundleWallpapers = true;
+        static readonly string PayloadMarker = System.IO.Path.Combine(AppRoot, "payload_clean_v10.txt");
+#endif
+        static readonly string OrigWallpaperPrefFile = System.IO.Path.Combine(AppRoot, "native_wallpaper.txt");
+
+        static readonly string ScalePrefFile = System.IO.Path.Combine(AppRoot, "taskbar_scale.txt");
+        static readonly string BtnStylePrefFile = System.IO.Path.Combine(AppRoot, "taskbar_btn_style.txt");
+        static readonly string MultiMonPrefFile = System.IO.Path.Combine(AppRoot, "taskbar_multimon.txt");
+        static readonly string LastPresetPrefFile = System.IO.Path.Combine(AppRoot, "last_preset.txt");
+        static readonly string LangPrefFile = System.IO.Path.Combine(AppRoot, "app_lang_pref.txt");
+        static readonly string LiveProgressFile = System.IO.Path.Combine(AppRoot, "live_progress.txt");
+        static readonly string StagingUpdatesDir = System.IO.Path.Combine(AppRoot, "UpdatesStaging");
+
+        const string CurrentAppReleaseTag = "1.0.0";
+        const string ProjectGitHubRepo = "nomooner/Windows-Classic-Theme-Center";
+        const string ProjectRepoUrl = "https://github.com/nomooner/Windows-Classic-Theme-Center";
+        const string ProjectReleasesUrl = "https://github.com/nomooner/Windows-Classic-Theme-Center/releases";
+        const string RetroBarRepoUrl = "https://github.com/dremin/RetroBar";
+        const string OpenShellRepoUrl = "https://github.com/Open-Shell/Open-Shell-Menu";
+        const string DwmBlurGlassRepoUrl = "https://github.com/Maplespe/DWMBlurGlass";
+
+        static UiText T()
+        {
+            return L10n.Get(GetSavedLangPref());
+        }
+
+        static void WriteLiveProgress(string msg)
+        {
+            try
+            {
+                Directory.CreateDirectory(AppRoot);
+                File.WriteAllText(LiveProgressFile, msg ?? "", new UTF8Encoding(false));
+            }
+            catch { }
+        }
+
+        [STAThread]
+        public static int Main(string[] args)
+        {
+            try
+            {
+                ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2
+
+                if (args != null && args.Length > 0)
+                {
+                    string cmd = args[0].ToLowerInvariant();
+                    if (cmd == "--dwm-on") { ToggleDwmGlass(true); return 0; }
+                    if (cmd == "--dwm-off") { ToggleDwmGlass(false); return 0; }
+                    if (cmd == "--bootstrap-env")
+                    {
+                        bool upgradeLatest = args.Length > 1 && args[1] == "upgrade";
+                        bool sysOpt = args.Length <= 2 || args[2] == "1";
+                        BootstrapEnvironment(upgradeLatest, sysOpt);
+                        return 0;
+                    }
+                    if (cmd == "--sync-symbols")
+                    {
+                        EnsureDwmDirectoryPermissions();
+                        DownloadCurrentOsDwmSymbols();
+                        AdaptDwmConfigForCurrentOs();
+                        return 0;
+                    }
+                    if (cmd == "--install-dotnet9")
+                    {
+                        InstallOrUpgradeDotNetRuntime(9, false);
+                        return 0;
+                    }
+                    if (cmd == "--apply-lang" && args.Length >= 2)
+                    {
+                        ApplyUnifiedPluginLanguageElevated(args[1]);
+                        return 0;
+                    }
+                    if (cmd == "--set-autostart" && args.Length >= 4)
+                    {
+                        ApplyAutoStartElevated(args[1] == "1", args[2] == "1", args[3] == "1");
+                        return 0;
+                    }
+                    if (cmd == "--apply-staged-updates")
+                    {
+                        ApplyStagedAdminUpdates();
+                        return 0;
+                    }
+                }
+
+                EnsurePayloadExtracted();
+                var app = new Application();
+                var win = BuildMainWindow();
+                app.Run(win);
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                UiText t = T();
+                MessageBox.Show(t.StartupErrPrefix + ex.Message, t.AppTitle, MessageBoxButton.OK, MessageBoxImage.Error);
+                return 1;
+            }
+        }
+
+        // ======================== PAYLOAD EXTRACTION & UNBLOCK ========================
+
+        static void UnblockFile(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return;
+            try { Native.DeleteFile(path + ":Zone.Identifier"); } catch { }
+        }
+
+        static void EnsurePayloadExtracted()
+        {
+            bool needExtract = !File.Exists(PayloadMarker) || !File.Exists(RetroBarExe) || (BundleWallpapers && !Directory.Exists(WallpapersDir));
+            bool needDwm = !File.Exists(DwmGuiExe);
+
+            if (needExtract || needDwm)
+            {
+                if (needExtract)
+                {
+                    try
+                    {
+                        if (Directory.Exists(RetroBarThemesDir))
+                        {
+                            foreach (var oldCustom in Directory.GetFiles(RetroBarThemesDir, "Custom *.xaml"))
+                            {
+                                try
+                                {
+                                    string cTxt = File.ReadAllText(oldCustom, Encoding.UTF8);
+                                    if (cTxt.IndexOf("pack://application:", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                        cTxt.IndexOf("Windows 8.1 Metro", StringComparison.OrdinalIgnoreCase) >= 0)
+                                    {
+                                        File.Delete(oldCustom);
+                                    }
+                                }
+                                catch { }
+                            }
+                            string oldW81Theme = System.IO.Path.Combine(RetroBarThemesDir, "Windows 8.1 Metro.xaml");
+                            if (File.Exists(oldW81Theme)) File.Delete(oldW81Theme);
+                        }
+                        string oldW81Base = System.IO.Path.Combine(RetroBarData, @"BaseThemes\Windows 8.1 Metro.xaml");
+                        if (File.Exists(oldW81Base)) File.Delete(oldW81Base);
+
+                        string oldCli = System.IO.Path.Combine(WallpapersDir, @"Linux-CLI\Linux_CLI_CheatSheet_2K.png");
+                        if (File.Exists(oldCli)) File.Delete(oldCli);
+                    }
+                    catch { }
+                }
+
+                var asm = Assembly.GetExecutingAssembly();
+                using (var stream = asm.GetManifestResourceStream("RetroPayload.zip"))
+                {
+                    if (stream == null) throw new Exception(T().MissingPayloadErr);
+                    using (var archive = new ZipArchive(stream, ZipArchiveMode.Read))
+                    {
+                        foreach (var entry in archive.Entries)
+                        {
+                            if (string.IsNullOrEmpty(entry.Name)) continue;
+                            string rel = entry.FullName.Replace('/', '\\');
+                            string target = null;
+
+                            if (rel.StartsWith(@"RetroBar\App\", StringComparison.OrdinalIgnoreCase))
+                                target = System.IO.Path.Combine(RetroBarDir, rel.Substring(@"RetroBar\App\".Length));
+                            else if (rel.StartsWith(@"RetroBar\Data\", StringComparison.OrdinalIgnoreCase))
+                                target = System.IO.Path.Combine(RetroBarData, rel.Substring(@"RetroBar\Data\".Length));
+                            else if (rel.StartsWith(@"Wallpapers\", StringComparison.OrdinalIgnoreCase))
+                                target = System.IO.Path.Combine(WallpapersDir, rel.Substring(@"Wallpapers\".Length));
+                            else if (rel.StartsWith(@"OpenShell\", StringComparison.OrdinalIgnoreCase))
+                                target = System.IO.Path.Combine(AppRoot, "OpenShell", rel.Substring(@"OpenShell\".Length));
+                            else if (rel.StartsWith(@"DWMBlurGlass\", StringComparison.OrdinalIgnoreCase))
+                            {
+                                string sub = rel.Substring(@"DWMBlurGlass\".Length);
+                                target = System.IO.Path.Combine(DwmDir, sub);
+
+                                // Also mirror clean DWMBlurGlass XML language templates into user-writable AppRoot
+                                if (sub.StartsWith(@"data\lang\", StringComparison.OrdinalIgnoreCase) && sub.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    try
+                                    {
+                                        Directory.CreateDirectory(UserDwmLangTemplatesDir);
+                                        string userTpl = System.IO.Path.Combine(UserDwmLangTemplatesDir, System.IO.Path.GetFileName(sub));
+                                        entry.ExtractToFile(userTpl, true);
+                                        UnblockFile(userTpl);
+                                    }
+                                    catch { }
+                                }
+
+                                if (File.Exists(target) && sub.Equals(@"data\config.ini", StringComparison.OrdinalIgnoreCase))
+                                    continue;
+                            }
+
+                            if (string.IsNullOrEmpty(target)) continue;
+                            try
+                            {
+                                string dir = System.IO.Path.GetDirectoryName(target);
+                                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                                if (!needExtract && File.Exists(target))
+                                {
+                                    var fi = new FileInfo(target);
+                                    if (fi.Length == entry.Length) continue;
+                                }
+                                entry.ExtractToFile(target, true);
+                                UnblockFile(target);
+                            }
+                            catch { }
+                        }
+                    }
+                }
+
+                AdaptDwmConfigForCurrentOs();
+                TrySyncDwmLangTemplates();
+                TryCopyBundledOpenShellDllsToProgData();
+                TryApplyDwmLocalizedXml(GetSavedLangPref());
+
+                try
+                {
+                    Directory.CreateDirectory(AppRoot);
+                    File.WriteAllText(PayloadMarker, DateTime.Now.ToString("s"));
+                }
+                catch { }
+            }
+            else
+            {
+                TryCopyBundledOpenShellDllsToProgData();
+            }
+        }
+
+        // ======================== CROSS-WIN10/11 OS & PDB SYMBOL HELPERS ========================
+
+        static bool IsWindows11OrNewer()
+        {
+            try
+            {
+                using (var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion", false))
+                {
+                    if (k != null)
+                    {
+                        object cb = k.GetValue("CurrentBuildNumber") ?? k.GetValue("CurrentBuild");
+                        int build;
+                        if (cb != null && int.TryParse(cb.ToString(), out build))
+                            return build >= 22000;
+                    }
+                }
+            }
+            catch { }
+            return Environment.OSVersion.Version.Build >= 22000;
+        }
+
+        static int PeRvaToOffset(byte[] data, int peOffset, uint rva)
+        {
+            ushort numSections = BitConverter.ToUInt16(data, peOffset + 6);
+            ushort optHeaderSize = BitConverter.ToUInt16(data, peOffset + 20);
+            int secTable = peOffset + 24 + optHeaderSize;
+            for (int i = 0; i < numSections; i++)
+            {
+                int s = secTable + i * 40;
+                if (s + 24 > data.Length) break;
+                uint virtSize = BitConverter.ToUInt32(data, s + 8);
+                uint virtAddr = BitConverter.ToUInt32(data, s + 12);
+                uint rawSize = BitConverter.ToUInt32(data, s + 16);
+                uint rawPtr = BitConverter.ToUInt32(data, s + 20);
+                uint span = Math.Max(virtSize, rawSize);
+                if (rva >= virtAddr && rva < virtAddr + span)
+                    return (int)(rawPtr + (rva - virtAddr));
+            }
+            return -1;
+        }
+
+        static string GetSystemDllPdbRelativePath(string dllPath, out string downloadUrl)
+        {
+            downloadUrl = null;
+            if (!File.Exists(dllPath)) return null;
+            try
+            {
+                byte[] data = File.ReadAllBytes(dllPath);
+                if (data.Length < 0x100) return null;
+                int pe = BitConverter.ToInt32(data, 0x3C);
+                if (pe <= 0 || pe + 180 >= data.Length) return null;
+                ushort magic = BitConverter.ToUInt16(data, pe + 24);
+                int dataDirOffset = pe + 24 + (magic == 0x20B ? 112 : 96);
+                uint debugRva = BitConverter.ToUInt32(data, dataDirOffset + 48);
+                uint debugSize = BitConverter.ToUInt32(data, dataDirOffset + 52);
+                if (debugRva == 0 || debugSize < 28) return null;
+                int debugOff = PeRvaToOffset(data, pe, debugRva);
+                if (debugOff < 0) return null;
+                int count = (int)(debugSize / 28);
+                for (int i = 0; i < count; i++)
+                {
+                    int entry = debugOff + i * 28;
+                    if (entry + 28 > data.Length) break;
+                    uint type = BitConverter.ToUInt32(data, entry + 12);
+                    if (type == 2)
+                    {
+                        uint cvPtr = BitConverter.ToUInt32(data, entry + 24);
+                        if (cvPtr > 0 && cvPtr + 25 < data.Length)
+                        {
+                            string sig = Encoding.ASCII.GetString(data, (int)cvPtr, 4);
+                            if (sig == "RSDS")
+                            {
+                                byte[] gBytes = new byte[16];
+                                Array.Copy(data, (int)cvPtr + 4, gBytes, 0, 16);
+                                Guid g = new Guid(gBytes);
+                                uint age = BitConverter.ToUInt32(data, (int)cvPtr + 20);
+                                int nameStart = (int)cvPtr + 24;
+                                int nameEnd = nameStart;
+                                while (nameEnd < data.Length && data[nameEnd] != 0) nameEnd++;
+                                string pdbName = System.IO.Path.GetFileName(Encoding.UTF8.GetString(data, nameStart, nameEnd - nameStart));
+                                string hash = g.ToString("N").ToUpperInvariant() + age.ToString(CultureInfo.InvariantCulture);
+                                downloadUrl = "https://msdl.microsoft.com/download/symbols/" + pdbName + "/" + hash + "/" + pdbName;
+                                return pdbName + "\\" + hash + "\\" + pdbName;
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        static bool AreCurrentOsDwmSymbolsReady()
+        {
+            string symRoot = System.IO.Path.Combine(DwmDir, "data", "symbols");
+            if (!Directory.Exists(symRoot)) return false;
+
+            string u1, u2;
+            string p1 = GetSystemDllPdbRelativePath(System.IO.Path.Combine(Sys32Dir, "dwmcore.dll"), out u1);
+            string p2 = GetSystemDllPdbRelativePath(System.IO.Path.Combine(Sys32Dir, "uDWM.dll"), out u2);
+            if (string.IsNullOrEmpty(p1) || string.IsNullOrEmpty(p2))
+            {
+                return Directory.GetFiles(symRoot, "*.pdb", SearchOption.AllDirectories).Length >= 2;
+            }
+
+            string f1 = System.IO.Path.Combine(symRoot, p1);
+            string f2 = System.IO.Path.Combine(symRoot, p2);
+            return File.Exists(f1) && new FileInfo(f1).Length > 10240
+                && File.Exists(f2) && new FileInfo(f2).Length > 10240;
+        }
+
+        static void EnsureDwmDirectoryPermissions()
+        {
+            try
+            {
+                string dwmRoot = System.IO.Path.Combine(ProgData, "DWMBlurGlass");
+                if (Directory.Exists(dwmRoot))
+                {
+                    RunHiddenCode("icacls.exe", "\"" + dwmRoot + "\" /grant \"*S-1-5-32-545:(OI)(CI)RX\" \"*S-1-15-2-1:(OI)(CI)RX\" /T /Q");
+                }
+            }
+            catch { }
+        }
+
+        static bool DownloadCurrentOsDwmSymbols()
+        {
+            try
+            {
+                UiText t = T();
+                string symRoot = System.IO.Path.Combine(DwmDir, "data", "symbols");
+                Directory.CreateDirectory(symRoot);
+
+                foreach (string dllName in new[] { "dwmcore.dll", "uDWM.dll" })
+                {
+                    string url;
+                    string rel = GetSystemDllPdbRelativePath(System.IO.Path.Combine(Sys32Dir, dllName), out url);
+                    if (string.IsNullOrEmpty(rel) || string.IsNullOrEmpty(url)) continue;
+
+                    string dst = System.IO.Path.Combine(symRoot, rel);
+                    if (File.Exists(dst) && new FileInfo(dst).Length > 10240) continue;
+
+                    string pdbShort = System.IO.Path.GetFileName(dst);
+                    string tmp = dst + ".downloading";
+                    DownloadFileWithTls(url, tmp, string.Format(t.ProgMatchingPdbFmt, pdbShort));
+                    if (File.Exists(tmp) && new FileInfo(tmp).Length > 10240)
+                    {
+                        if (File.Exists(dst)) File.Delete(dst);
+                        File.Move(tmp, dst);
+                        UnblockFile(dst);
+                    }
+                }
+                return AreCurrentOsDwmSymbolsReady();
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        static void AdaptDwmConfigForCurrentOs()
+        {
+            try
+            {
+                string cfg = System.IO.Path.Combine(DwmDir, "data", "config.ini");
+                string vistaCfg = System.IO.Path.Combine(DwmDir, "data", "Vista_Aero_Stable.ini");
+                if (!File.Exists(cfg) && File.Exists(vistaCfg))
+                    File.Copy(vistaCfg, cfg, true);
+                if (!File.Exists(cfg)) return;
+
+                bool isWin11 = IsWindows11OrNewer();
+                string text = File.ReadAllText(cfg, Encoding.UTF8);
+                string wantExtend = isWin11 ? "extendBorder=false" : "extendBorder=true";
+                string updated = Regex.Replace(text, @"extendBorder\s*=\s*(true|false)", wantExtend, RegexOptions.IgnoreCase);
+                if (updated != text)
+                    File.WriteAllText(cfg, updated, new UTF8Encoding(false));
+            }
+            catch { }
+        }
+
+        static void ApplyCrossPcSystemVisualOptimizations(bool needBlur)
+        {
+            if (needBlur)
+            {
+                try
+                {
+                    using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                    {
+                        if (k != null)
+                        {
+                            object cur = k.GetValue("EnableTransparency");
+                            if (cur == null || Convert.ToInt32(cur) == 0)
+                                k.SetValue("EnableTransparency", 1, RegistryValueKind.DWord);
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            try
+            {
+                using (var sm = Registry.CurrentUser.CreateSubKey(@"Software\OpenShell\StartMenu\Settings"))
+                {
+                    if (sm != null)
+                    {
+                        sm.SetValue("OpenWindowsMenu", 0, RegistryValueKind.DWord);
+                    }
+                }
+            }
+            catch { }
+        }
+
+        // ======================== UNIFIED MULTI-LANGUAGE LOCALIZATION (APP + 3 PLUGINS) ========================
+
+        static string GetSavedLangPref()
+        {
+            try
+            {
+                if (File.Exists(LangPrefFile))
+                {
+                    string v = File.ReadAllText(LangPrefFile, Encoding.UTF8).Trim();
+                    if (!string.IsNullOrEmpty(v)) return v;
+                }
+            }
+            catch { }
+            return "Auto";
+        }
+
+        static void SaveLangPref(string pref)
+        {
+            try
+            {
+                Directory.CreateDirectory(AppRoot);
+                File.WriteAllText(LangPrefFile, string.IsNullOrEmpty(pref) ? "Auto" : pref, new UTF8Encoding(false));
+            }
+            catch { }
+        }
+
+        static string GetDwmTemplatesSourceDir()
+        {
+            if (Directory.Exists(UserDwmLangTemplatesDir) && Directory.GetFiles(UserDwmLangTemplatesDir, "*.xml").Length >= 5)
+                return UserDwmLangTemplatesDir;
+            if (Directory.Exists(DwmLangTemplatesDir) && Directory.GetFiles(DwmLangTemplatesDir, "*.xml").Length >= 5)
+                return DwmLangTemplatesDir;
+            return DwmLangDir;
+        }
+
+        static void TrySyncDwmLangTemplates()
+        {
+            try
+            {
+                if (!Directory.Exists(DwmLangDir)) return;
+                Directory.CreateDirectory(DwmLangTemplatesDir);
+
+                if (Directory.Exists(UserDwmLangTemplatesDir))
+                {
+                    foreach (var f in Directory.GetFiles(UserDwmLangTemplatesDir, "*.xml"))
+                    {
+                        string dst = System.IO.Path.Combine(DwmLangTemplatesDir, System.IO.Path.GetFileName(f));
+                        File.Copy(f, dst, true);
+                        UnblockFile(dst);
+                    }
+                }
+                else
+                {
+                    foreach (var f in Directory.GetFiles(DwmLangDir, "*.xml"))
+                    {
+                        string dst = System.IO.Path.Combine(DwmLangTemplatesDir, System.IO.Path.GetFileName(f));
+                        if (!File.Exists(dst))
+                        {
+                            File.Copy(f, dst, false);
+                            UnblockFile(dst);
+                        }
+                    }
+                }
+
+                // Clean legacy .orig.bak files from older versions
+                foreach (var bak in Directory.GetFiles(DwmLangDir, "*.orig.bak"))
+                {
+                    try { File.Delete(bak); } catch { }
+                }
+            }
+            catch { }
+        }
+
+        static void TryCopyBundledOpenShellDllsToProgData()
+        {
+            try
+            {
+                if (!Directory.Exists(OpenShellBundledLangDir)) return;
+                Directory.CreateDirectory(OpenShellProgDataLangDir);
+                foreach (var dll in Directory.GetFiles(OpenShellBundledLangDir, "*.dll"))
+                {
+                    string dst = System.IO.Path.Combine(OpenShellProgDataLangDir, System.IO.Path.GetFileName(dll));
+                    if (!File.Exists(dst) || new FileInfo(dst).Length != new FileInfo(dll).Length)
+                    {
+                        File.Copy(dll, dst, true);
+                        UnblockFile(dst);
+                    }
+                }
+            }
+            catch { }
+        }
+
+        static bool TryApplyDwmLocalizedXml(string pref)
+        {
+            try
+            {
+                if (!Directory.Exists(DwmLangDir)) return true;
+                TrySyncDwmLangTemplates();
+                string tplDir = GetDwmTemplatesSourceDir();
+                if (!Directory.Exists(tplDir)) return false;
+
+                // 1. Restore all clean XML language files from templates
+                foreach (var tpl in Directory.GetFiles(tplDir, "*.xml"))
+                {
+                    string dst = System.IO.Path.Combine(DwmLangDir, System.IO.Path.GetFileName(tpl));
+                    File.Copy(tpl, dst, true);
+                    UnblockFile(dst);
+                }
+
+                // 2. Resolve target DWM XML (automatically defaults to en-US.xml if DWM lacks target language!)
+                string targetCulture = L10n.ResolveTargetPluginCulture(pref);
+                bool fbDwm;
+                string chosenXmlName = L10n.ResolveDwmXmlFileName(targetCulture, tplDir, out fbDwm);
+                string chosenXmlSrc = System.IO.Path.Combine(tplDir, chosenXmlName);
+                if (!File.Exists(chosenXmlSrc)) return false;
+
+                // 3. Ensure DWMBlurGlassGUI loads chosenXmlSrc even when OS UI language differs or lacks native pack
+                string osCulture = L10n.GetOsCulture().Name;
+                if (!string.IsNullOrEmpty(osCulture))
+                {
+                    string osBase = osCulture.Split('-')[0];
+                    string osExactDst = System.IO.Path.Combine(DwmLangDir, osCulture + ".xml");
+                    File.Copy(chosenXmlSrc, osExactDst, true);
+                    UnblockFile(osExactDst);
+
+                    if (!osBase.Equals("en", StringComparison.OrdinalIgnoreCase))
+                    {
+                        foreach (var m in Directory.GetFiles(DwmLangDir, osBase + "*.xml"))
+                        {
+                            File.Copy(chosenXmlSrc, m, true);
+                            UnblockFile(m);
+                        }
+                    }
+                }
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        static void ResolveAllThreePluginLanguages(string pref, out string targetCulture, out string rbLang, out string osLang, out string dwmXml, out bool anyFallbackToEnglish)
+        {
+            targetCulture = L10n.ResolveTargetPluginCulture(pref);
+            bool fbRb, fbOs, fbDwm;
+            rbLang = L10n.ResolveRetroBarLanguage(targetCulture, out fbRb);
+            osLang = L10n.ResolveOpenShellLanguage(targetCulture, OpenShellBundledLangDir, OpenShellProgDataLangDir, OpenShellInstallDir, out fbOs);
+            dwmXml = L10n.ResolveDwmXmlFileName(targetCulture, GetDwmTemplatesSourceDir(), out fbDwm);
+            anyFallbackToEnglish = fbRb || fbOs || fbDwm;
+        }
+
+        static string ReadXmlLocalAttr(string xmlPath)
+        {
+            if (!File.Exists(xmlPath)) return null;
+            try
+            {
+                string head = File.ReadAllText(xmlPath, Encoding.UTF8);
+                var m = Regex.Match(head, "local\\s*=\\s*\"([^\"]+)\"", RegexOptions.IgnoreCase);
+                return m.Success ? m.Groups[1].Value : null;
+            }
+            catch { return null; }
+        }
+
+        static bool IsPluginLocalizationActive(string pref, out string displayTargetName, out bool anyFallback)
+        {
+            string targetCulture, rbLang, osLang, dwmXml;
+            ResolveAllThreePluginLanguages(pref, out targetCulture, out rbLang, out osLang, out dwmXml, out anyFallback);
+            displayTargetName = L10n.GetLanguageNativeShortName(targetCulture);
+
+            // 1. Check Open-Shell DLL & HKCU Language setting
+            bool osDllOk = string.Equals(osLang, "en-US", StringComparison.OrdinalIgnoreCase)
+                        || !File.Exists(OpenShellExe)
+                        || File.Exists(System.IO.Path.Combine(OpenShellProgDataLangDir, osLang + ".dll"))
+                        || File.Exists(System.IO.Path.Combine(OpenShellInstallDir, osLang + ".dll"));
+            bool osRegOk = false;
+            try
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\OpenShell\OpenShell\Settings", false))
+                {
+                    if (k != null && string.Equals(Convert.ToString(k.GetValue("Language")), osLang, StringComparison.OrdinalIgnoreCase))
+                        osRegOk = true;
+                }
+            }
+            catch { }
+
+            // 2. Check RetroBar settings.json Language
+            bool rbOk = true;
+            string rbCfg = System.IO.Path.Combine(RetroBarData, "settings.json");
+            if (File.Exists(rbCfg))
+            {
+                try
+                {
+                    string txt = File.ReadAllText(rbCfg, Encoding.UTF8);
+                    var m = Regex.Match(txt, "\"Language\"\\s*:\\s*\"([^\"]*)\"");
+                    rbOk = m.Success && string.Equals(m.Groups[1].Value, rbLang, StringComparison.OrdinalIgnoreCase);
+                }
+                catch { }
+            }
+
+            // 3. Check DWMBlurGlass active XML
+            bool dwmOk = true;
+            if (Directory.Exists(DwmLangDir))
+            {
+                string tplPath = System.IO.Path.Combine(GetDwmTemplatesSourceDir(), dwmXml);
+                string expectedLocal = ReadXmlLocalAttr(tplPath);
+                string osCulture = L10n.GetOsCulture().Name;
+                string activePath = System.IO.Path.Combine(DwmLangDir, osCulture + ".xml");
+                if (!File.Exists(activePath))
+                    activePath = System.IO.Path.Combine(DwmLangDir, "en-US.xml");
+                string actualLocal = ReadXmlLocalAttr(activePath);
+                if (!string.IsNullOrEmpty(expectedLocal) && !string.IsNullOrEmpty(actualLocal))
+                    dwmOk = string.Equals(expectedLocal, actualLocal, StringComparison.OrdinalIgnoreCase);
+            }
+
+            return osDllOk && osRegOk && rbOk && dwmOk;
+        }
+
+        static bool ApplyUnifiedPluginLanguageUser(string pref, out bool needElevation)
+        {
+            SaveLangPref(pref);
+
+            string targetCulture, rbLang, osLang, dwmXml;
+            bool anyFallback;
+            ResolveAllThreePluginLanguages(pref, out targetCulture, out rbLang, out osLang, out dwmXml, out anyFallback);
+
+            // 1. RetroBar settings.json (with English fallback when unsupported)
+            string rbCfg = System.IO.Path.Combine(RetroBarData, "settings.json");
+            if (File.Exists(rbCfg))
+            {
+                try
+                {
+                    string txt = File.ReadAllText(rbCfg, Encoding.UTF8);
+                    string replaced = Regex.Replace(txt, "\"Language\"\\s*:\\s*\"[^\"]*\"", "\"Language\": \"" + rbLang + "\"");
+                    File.WriteAllText(rbCfg, replaced, new UTF8Encoding(false));
+                }
+                catch { }
+            }
+
+            // 2. Open-Shell HKCU registry (with en-US fallback when DLL unavailable)
+            try
+            {
+                using (var shared = Registry.CurrentUser.CreateSubKey(@"Software\OpenShell\OpenShell\Settings"))
+                {
+                    shared.SetValue("Language", osLang, RegistryValueKind.String);
+                }
+                using (var sm = Registry.CurrentUser.CreateSubKey(@"Software\OpenShell\StartMenu\Settings"))
+                {
+                    sm.SetValue("Language", osLang, RegistryValueKind.String);
+                }
+            }
+            catch { }
+
+            // 3. Attempt non-elevated ProgramData language sync first
+            TryCopyBundledOpenShellDllsToProgData();
+            bool osDllReady = string.Equals(osLang, "en-US", StringComparison.OrdinalIgnoreCase)
+                           || File.Exists(System.IO.Path.Combine(OpenShellProgDataLangDir, osLang + ".dll"))
+                           || File.Exists(System.IO.Path.Combine(OpenShellInstallDir, osLang + ".dll"));
+            bool dwmXmlApplied = TryApplyDwmLocalizedXml(pref);
+            needElevation = !osDllReady || !dwmXmlApplied;
+
+            // 4. Reload live running plugins if active (and if no elevation step is pending to reload Open-Shell after DLL copy)
+            if (Process.GetProcessesByName("RetroBar").Length > 0 && File.Exists(RetroBarExe))
+            {
+                GracefulStopRetroBar(false);
+                Process.Start(new ProcessStartInfo { FileName = RetroBarExe, UseShellExecute = true });
+            }
+            if (!needElevation && Process.GetProcessesByName("StartMenu").Length > 0 && File.Exists(OpenShellExe))
+            {
+                try
+                {
+                    RunHiddenCode(OpenShellExe, "-exit");
+                    Thread.Sleep(400);
+                    Process.Start(new ProcessStartInfo { FileName = OpenShellExe, UseShellExecute = true });
+                }
+                catch { }
+            }
+
+            return anyFallback;
+        }
+
+        static void ApplyUnifiedPluginLanguageElevated(string pref)
+        {
+            bool needElev;
+            ApplyUnifiedPluginLanguageUser(pref, out needElev);
+            TryCopyBundledOpenShellDllsToProgData();
+            TryApplyDwmLocalizedXml(pref);
+
+            if (Process.GetProcessesByName("StartMenu").Length > 0 && File.Exists(OpenShellExe))
+            {
+                try
+                {
+                    RunHiddenCode(OpenShellExe, "-exit");
+                    Thread.Sleep(400);
+                    Process.Start(new ProcessStartInfo { FileName = OpenShellExe, UseShellExecute = true });
+                }
+                catch { }
+            }
+        }
+
+        // ======================== ENVIRONMENT & VERSIONS ========================
+
+        static string GetDotNetDesktopVersion(int major)
+        {
+            string dir = System.IO.Path.Combine(ProgFiles, "dotnet", "shared", "Microsoft.WindowsDesktop.App");
+            if (!Directory.Exists(dir)) return null;
+            string prefix = major + ".";
+            var matches = Directory.GetDirectories(dir)
+                                   .Select(d => System.IO.Path.GetFileName(d))
+                                   .Where(n => n.StartsWith(prefix))
+                                   .OrderByDescending(n =>
+                                   {
+                                       Version v;
+                                       return Version.TryParse(NormalizeVer(n), out v) ? v : new Version(0, 0);
+                                   })
+                                   .ToList();
+            return matches.Count > 0 ? matches[0] : null;
+        }
+
+        static bool HasDotNetDesktopRuntime(int major)
+        {
+            return !string.IsNullOrEmpty(GetDotNetDesktopVersion(major));
+        }
+
+        static bool InstallOrUpgradeDotNetRuntime(int major, bool forceUpgrade)
+        {
+            if (!forceUpgrade && HasDotNetDesktopRuntime(major)) return true;
+
+            UiText t = T();
+            try
+            {
+                string url = "https://aka.ms/dotnet/" + major + ".0/windowsdesktop-runtime-win-x64.exe";
+                string installer = System.IO.Path.Combine(StagingUpdatesDir, "windowsdesktop-runtime-" + major + "-x64.exe");
+                DownloadFileWithTls(url, installer, string.Format(t.ProgDownloadingDotNetFmt, major));
+                UnblockFile(installer);
+                if (File.Exists(installer) && new FileInfo(installer).Length > 1024 * 1024)
+                {
+                    WriteLiveProgress(string.Format(t.ProgInstallingDotNetFmt, major));
+                    int code = RunHiddenCode(installer, "/install /quiet /norestart");
+                    try { File.Delete(installer); } catch { }
+                    if (code == 0 || code == 3010 || code == 1638 || HasDotNetDesktopRuntime(major))
+                        return true;
+                }
+            }
+            catch { }
+
+            WriteLiveProgress(string.Format(t.ProgWingetDotNetFmt, major));
+            RunHiddenCode("winget.exe", "install --id Microsoft.DotNet.DesktopRuntime." + major + " --exact --silent --accept-package-agreements --accept-source-agreements");
+            if (forceUpgrade)
+                RunHiddenCode("winget.exe", "upgrade --id Microsoft.DotNet.DesktopRuntime." + major + " --exact --silent --accept-package-agreements --accept-source-agreements");
+
+            return HasDotNetDesktopRuntime(major);
+        }
+
+        static string GetCleanExeVersion(string path, UiText t)
+        {
+            if (!File.Exists(path)) return t.VerNotInstalled;
+            try
+            {
+                var vi = FileVersionInfo.GetVersionInfo(path);
+                string raw = !string.IsNullOrEmpty(vi.ProductVersion) ? vi.ProductVersion : vi.FileVersion;
+                if (string.IsNullOrEmpty(raw)) return t.VerInstalled;
+                int plus = raw.IndexOf('+');
+                if (plus > 0) raw = raw.Substring(0, plus);
+                raw = raw.Trim();
+                var parts = raw.Split('.');
+                if (parts.Length == 4 && parts[3] == "0")
+                    raw = parts[0] + "." + parts[1] + "." + parts[2];
+                return "v" + raw.TrimStart('v', 'V');
+            }
+            catch
+            {
+                return t.VerInstalled;
+            }
+        }
+
+        static string NormalizeVer(string v)
+        {
+            if (string.IsNullOrEmpty(v)) return "";
+            v = v.Trim().TrimStart('v', 'V');
+            var m = Regex.Match(v, @"^\d+(\.\d+)+");
+            return m.Success ? m.Value : v;
+        }
+
+        static int CompareVersions(string localVer, string remoteTag)
+        {
+            string l = NormalizeVer(localVer);
+            string r = NormalizeVer(remoteTag);
+            Version vl, vr;
+            if (Version.TryParse(l, out vl) && Version.TryParse(r, out vr))
+                return vl.CompareTo(vr);
+            return string.Compare(l, r, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // ======================== AUTO-START MANAGEMENT ========================
+
+        static bool IsRetroBarAutoStart()
+        {
+            try
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", false))
+                {
+                    return k != null && k.GetValue("RetroBar") != null;
+                }
+            }
+            catch { return false; }
+        }
+
+        static bool IsOpenShellAutoStart()
+        {
+            try
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", false))
+                {
+                    if (k != null && k.GetValue("Open-Shell Start Menu") != null) return true;
+                }
+                using (var k = Registry.LocalMachine.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", false))
+                {
+                    if (k != null && k.GetValue("Open-Shell Start Menu") != null) return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        static bool IsOpenShellHklmSet()
+        {
+            try
+            {
+                using (var k = Registry.LocalMachine.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", false))
+                {
+                    return k != null && k.GetValue("Open-Shell Start Menu") != null;
+                }
+            }
+            catch { return false; }
+        }
+
+        static bool IsDwmAutoStart()
+        {
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = "schtasks.exe",
+                    Arguments = "/Query /TN \"\\DWMBlurGlass_Extend\" /XML",
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true
+                };
+                using (var p = Process.Start(psi))
+                {
+                    string xml = p.StandardOutput.ReadToEnd();
+                    p.WaitForExit(3000);
+                    if (p.ExitCode != 0) return false;
+                    return xml.IndexOf("<Enabled>true</Enabled>", StringComparison.OrdinalIgnoreCase) >= 0;
+                }
+            }
+            catch { return false; }
+        }
+
+        static void ApplyUserAutoStart(bool rb, bool os)
+        {
+            using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
+            {
+                if (rb)
+                    k.SetValue("RetroBar", "\"" + RetroBarExe + "\"", RegistryValueKind.String);
+                else
+                    k.DeleteValue("RetroBar", false);
+
+                if (os && File.Exists(OpenShellExe))
+                    k.SetValue("Open-Shell Start Menu", "\"" + OpenShellExe + "\" -autorun", RegistryValueKind.String);
+                else
+                    k.DeleteValue("Open-Shell Start Menu", false);
+            }
+        }
+
+        static void ApplyAutoStartElevated(bool rb, bool os, bool dwm)
+        {
+            ApplyUserAutoStart(rb, os);
+            try
+            {
+                using (var k = Registry.LocalMachine.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
+                {
+                    if (k != null && !os)
+                        k.DeleteValue("Open-Shell Start Menu", false);
+                }
+            }
+            catch { }
+
+            if (dwm)
+            {
+                int code = RunHiddenCode("schtasks.exe", "/Change /TN \"\\DWMBlurGlass_Extend\" /ENABLE");
+                if (code != 0 && File.Exists(DwmHostExe))
+                {
+                    string tr = "cmd.exe /c \\\"\\\"" + DwmHostExe + "\\\" runhost\\\"";
+                    RunHiddenCode("schtasks.exe", "/Create /TN \"\\DWMBlurGlass_Extend\" /TR \"" + tr + "\" /SC ONLOGON /RL HIGHEST /F");
+                }
+            }
+            else
+            {
+                RunHiddenCode("schtasks.exe", "/Change /TN \"\\DWMBlurGlass_Extend\" /DISABLE");
+            }
+        }
+
+        // ======================== ONLINE UPDATE & DEPLOY ========================
+
+        static OnlineReleaseInfo FetchLatestGitHubRelease(string repo, string assetRegex, bool allowPrerelease)
+        {
+            var info = new OnlineReleaseInfo();
+            try
+            {
+                string url = allowPrerelease
+                    ? "https://api.github.com/repos/" + repo + "/releases?per_page=4"
+                    : "https://api.github.com/repos/" + repo + "/releases/latest";
+
+                var req = (HttpWebRequest)WebRequest.Create(url);
+                req.UserAgent = "RetroThemeCenter";
+                req.Timeout = 15000;
+                req.ReadWriteTimeout = 15000;
+
+                string body;
+                using (var resp = req.GetResponse())
+                using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                {
+                    body = sr.ReadToEnd();
+                }
+
+                var jss = new JavaScriptSerializer { MaxJsonLength = 10 * 1024 * 1024 };
+                Dictionary<string, object> relObj = null;
+
+                if (allowPrerelease)
+                {
+                    var list = jss.Deserialize<ArrayList>(body);
+                    if (list != null && list.Count > 0)
+                        relObj = list[0] as Dictionary<string, object>;
+                }
+                else
+                {
+                    relObj = jss.Deserialize<Dictionary<string, object>>(body);
+                }
+
+                if (relObj == null) { info.Error = T().VerNoReleaseInfo; return info; }
+                info.Tag = relObj.ContainsKey("tag_name") && relObj["tag_name"] != null ? relObj["tag_name"].ToString() : "";
+
+                if (relObj.ContainsKey("assets") && relObj["assets"] is ArrayList)
+                {
+                    foreach (var item in (ArrayList)relObj["assets"])
+                    {
+                        var a = item as Dictionary<string, object>;
+                        if (a == null) continue;
+                        string name = a.ContainsKey("name") && a["name"] != null ? a["name"].ToString() : "";
+                        string dl = a.ContainsKey("browser_download_url") && a["browser_download_url"] != null ? a["browser_download_url"].ToString() : "";
+                        if (Regex.IsMatch(name, assetRegex, RegexOptions.IgnoreCase))
+                        {
+                            info.DownloadUrl = dl;
+                            break;
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                info.Error = ex.Message;
+            }
+            return info;
+        }
+
+        static OnlineReleaseInfo FetchLatestSelfRelease()
+        {
+            var info = new OnlineReleaseInfo();
+            try
+            {
+                string url = "https://api.github.com/repos/" + ProjectGitHubRepo + "/releases/latest";
+                var req = (HttpWebRequest)WebRequest.Create(url);
+                req.UserAgent = "RetroThemeCenter";
+                req.Timeout = 15000;
+                req.ReadWriteTimeout = 15000;
+
+                string body;
+                using (var resp = req.GetResponse())
+                using (var sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                {
+                    body = sr.ReadToEnd();
+                }
+
+                var jss = new JavaScriptSerializer { MaxJsonLength = 10 * 1024 * 1024 };
+                var relObj = jss.Deserialize<Dictionary<string, object>>(body);
+                if (relObj == null) { info.Error = T().VerNoReleaseInfo; return info; }
+                info.Tag = relObj.ContainsKey("tag_name") && relObj["tag_name"] != null ? relObj["tag_name"].ToString() : "";
+
+                if (relObj.ContainsKey("assets") && relObj["assets"] is ArrayList)
+                {
+                    string fallbackExeUrl = "";
+                    foreach (var item in (ArrayList)relObj["assets"])
+                    {
+                        var a = item as Dictionary<string, object>;
+                        if (a == null) continue;
+                        string name = a.ContainsKey("name") && a["name"] != null ? a["name"].ToString() : "";
+                        string dl = a.ContainsKey("browser_download_url") && a["browser_download_url"] != null ? a["browser_download_url"].ToString() : "";
+                        if (!name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
+
+                        if (string.IsNullOrEmpty(fallbackExeUrl))
+                            fallbackExeUrl = dl;
+
+                        bool isLiteAsset = Regex.IsMatch(name, @"(Lite|NoWallpaper|NoWp|无壁纸|精简)", RegexOptions.IgnoreCase);
+                        if (BundleWallpapers && !isLiteAsset)
+                        {
+                            info.DownloadUrl = dl;
+                            break;
+                        }
+                        if (!BundleWallpapers && isLiteAsset)
+                        {
+                            info.DownloadUrl = dl;
+                            break;
+                        }
+                    }
+                    if (string.IsNullOrEmpty(info.DownloadUrl) && !string.IsNullOrEmpty(fallbackExeUrl))
+                        info.DownloadUrl = fallbackExeUrl;
+                }
+            }
+            catch (Exception ex)
+            {
+                info.Error = ex.Message;
+            }
+            return info;
+        }
+
+        static void OpenUrlSafe(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return;
+            try
+            {
+                Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
+            }
+            catch { }
+        }
+
+        static void DownloadFileWithTls(string url, string dest, string progressTitle = null)
+        {
+            UiText t = T();
+            string dir = System.IO.Path.GetDirectoryName(dest);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            var req = (HttpWebRequest)WebRequest.Create(url);
+            req.UserAgent = "RetroThemeCenter";
+            req.AllowAutoRedirect = true;
+            req.Timeout = 120000;
+            req.ReadWriteTimeout = 120000;
+            using (var resp = req.GetResponse())
+            using (var rs = resp.GetResponseStream())
+            using (var fs = File.Create(dest))
+            {
+                long total = resp.ContentLength;
+                byte[] buf = new byte[32768];
+                long received = 0;
+                int lastTick = 0;
+                int n;
+                while ((n = rs.Read(buf, 0, buf.Length)) > 0)
+                {
+                    fs.Write(buf, 0, n);
+                    received += n;
+                    if (!string.IsNullOrEmpty(progressTitle))
+                    {
+                        int now = Environment.TickCount;
+                        if (now - lastTick >= 220 || (total > 0 && received >= total))
+                        {
+                            lastTick = now;
+                            double mbRec = received / (1024.0 * 1024.0);
+                            if (total > 0)
+                            {
+                                double mbTot = total / (1024.0 * 1024.0);
+                                int pct = (int)Math.Min(100, Math.Round(received * 100.0 / total));
+                                WriteLiveProgress(string.Format(t.ProgDownloadMbPctFmt, progressTitle, mbRec, mbTot, pct));
+                            }
+                            else
+                            {
+                                WriteLiveProgress(string.Format(t.ProgDownloadMbFmt, progressTitle, mbRec));
+                            }
+                        }
+                    }
+                }
+            }
+            UnblockFile(dest);
+        }
+
+        static void UpdateRetroBarFromZip(string zipFile)
+        {
+            bool wasRunning = Process.GetProcessesByName("RetroBar").Length > 0;
+            GracefulStopRetroBar(true);
+
+            string tmp = System.IO.Path.Combine(StagingUpdatesDir, "rb_extract");
+            if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
+            ZipFile.ExtractToDirectory(zipFile, tmp);
+
+            string src64 = System.IO.Path.Combine(tmp, "64-bit");
+            if (!Directory.Exists(src64)) src64 = tmp;
+            Directory.CreateDirectory(RetroBarDir);
+            foreach (var f in Directory.GetFiles(src64, "*.*", SearchOption.AllDirectories))
+            {
+                string rel = f.Substring(src64.Length).TrimStart('\\', '/');
+                string dst = System.IO.Path.Combine(RetroBarDir, rel);
+                Directory.CreateDirectory(System.IO.Path.GetDirectoryName(dst));
+                File.Copy(f, dst, true);
+                UnblockFile(dst);
+            }
+            try { Directory.Delete(tmp, true); } catch { }
+
+            if (wasRunning && File.Exists(RetroBarExe))
+                Process.Start(new ProcessStartInfo { FileName = RetroBarExe, UseShellExecute = true });
+        }
+
+        static void ApplyStagedAdminUpdates()
+        {
+            string osSetup = System.IO.Path.Combine(StagingUpdatesDir, "OpenShellSetup.exe");
+            string dwmZip = System.IO.Path.Combine(StagingUpdatesDir, "DWMBlurGlass_x64.zip");
+
+            if (File.Exists(osSetup))
+            {
+                bool keepAuto = IsOpenShellAutoStart();
+                if (File.Exists(OpenShellExe))
+                    RunHiddenCode(OpenShellExe, "-exit");
+                Thread.Sleep(400);
+                UnblockFile(osSetup);
+                RunHiddenCode(osSetup, "/qn ADDLOCAL=StartMenu");
+
+                ApplyUnifiedPluginLanguageElevated(GetSavedLangPref());
+
+                if (!keepAuto)
+                {
+                    try
+                    {
+                        using (var rk = Registry.LocalMachine.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
+                        {
+                            if (rk != null) rk.DeleteValue("Open-Shell Start Menu", false);
+                        }
+                    }
+                    catch { }
+                }
+                try { File.Delete(osSetup); } catch { }
+            }
+
+            if (File.Exists(dwmZip))
+            {
+                bool wasOn = IsDwmGlassRunning();
+                if (wasOn) ToggleDwmGlass(false);
+                foreach (var p in Process.GetProcessesByName("DWMBlurGlassGUI"))
+                {
+                    try { p.Kill(); p.WaitForExit(1500); } catch { }
+                }
+                Thread.Sleep(300);
+
+                string tmp = System.IO.Path.Combine(StagingUpdatesDir, "dwm_extract");
+                if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
+                ZipFile.ExtractToDirectory(dwmZip, tmp);
+
+                string srcRel = System.IO.Path.Combine(tmp, "Release");
+                if (!Directory.Exists(srcRel)) srcRel = tmp;
+
+                Directory.CreateDirectory(DwmDir);
+                foreach (var f in Directory.GetFiles(srcRel, "*.*", SearchOption.AllDirectories))
+                {
+                    string rel = f.Substring(srcRel.Length).TrimStart('\\', '/');
+                    if (rel.Equals(@"data\config.ini", StringComparison.OrdinalIgnoreCase) && File.Exists(System.IO.Path.Combine(DwmDir, rel)))
+                        continue;
+                    if (rel.StartsWith(@"data\symbols\", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    string dst = System.IO.Path.Combine(DwmDir, rel);
+                    Directory.CreateDirectory(System.IO.Path.GetDirectoryName(dst));
+                    File.Copy(f, dst, true);
+                    UnblockFile(dst);
+
+                    // Update user & ProgramData clean XML templates with newly updated DWM language files
+                    if (rel.StartsWith(@"data\lang\", StringComparison.OrdinalIgnoreCase) && rel.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+                    {
+                        try
+                        {
+                            Directory.CreateDirectory(UserDwmLangTemplatesDir);
+                            File.Copy(f, System.IO.Path.Combine(UserDwmLangTemplatesDir, System.IO.Path.GetFileName(f)), true);
+                        }
+                        catch { }
+                    }
+                }
+
+                string esXml = System.IO.Path.Combine(UserDwmLangTemplatesDir, "es.xml");
+                string esEsXml = System.IO.Path.Combine(UserDwmLangTemplatesDir, "es-ES.xml");
+                if (File.Exists(esXml) && !File.Exists(esEsXml))
+                {
+                    try { File.Copy(esXml, esEsXml, true); } catch { }
+                }
+
+                AdaptDwmConfigForCurrentOs();
+                ApplyUnifiedPluginLanguageElevated(GetSavedLangPref());
+
+                try { Directory.Delete(tmp, true); File.Delete(dwmZip); } catch { }
+                if (wasOn) ToggleDwmGlass(true);
+            }
+        }
+
+        static void BootstrapEnvironment(bool upgradeLatest, bool applySysOpt)
+        {
+            UiText t = T();
+            WriteLiveProgress(t.ProgExtractingCore);
+            EnsurePayloadExtracted();
+            EnsureDwmDirectoryPermissions();
+
+            if (!File.Exists(OpenShellExe) && File.Exists(OpenShellInstaller))
+            {
+                WriteLiveProgress(t.ProgInstallingOpenShell);
+                bool keepAuto = IsOpenShellAutoStart();
+                UnblockFile(OpenShellInstaller);
+                RunHiddenCode(OpenShellInstaller, "/qn ADDLOCAL=StartMenu");
+                if (!keepAuto)
+                {
+                    try
+                    {
+                        using (var rk = Registry.LocalMachine.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
+                        {
+                            if (rk != null) rk.DeleteValue("Open-Shell Start Menu", false);
+                        }
+                    }
+                    catch { }
+                }
+            }
+
+            WriteLiveProgress(t.ProgApplyingLocalLang);
+            AdaptDwmConfigForCurrentOs();
+            ApplyUnifiedPluginLanguageElevated(GetSavedLangPref());
+            if (applySysOpt)
+                ApplyCrossPcSystemVisualOptimizations(true);
+
+            WriteLiveProgress(t.ProgCheckingDn10);
+            InstallOrUpgradeDotNetRuntime(10, upgradeLatest);
+
+            WriteLiveProgress(t.ProgCheckingDn9);
+            InstallOrUpgradeDotNetRuntime(9, upgradeLatest);
+
+            WriteLiveProgress(t.ProgMatchingDwmSym);
+            DownloadCurrentOsDwmSymbols();
+            WriteLiveProgress(t.ProgBootstrapAllDone);
+        }
+
+        // ======================== NATIVE TASKBAR, DWM & WALLPAPER HELPERS ========================
+
+        static void EnsureNativeWindowsTaskbarVisible()
+        {
+            try
+            {
+                IntPtr primary = Native.FindWindow("Shell_TrayWnd", null);
+                if (primary != IntPtr.Zero)
+                    Native.ShowWindow(primary, 5);
+
+                IntPtr sec = IntPtr.Zero;
+                while (true)
+                {
+                    sec = Native.FindWindowEx(IntPtr.Zero, sec, "Shell_SecondaryTrayWnd", null);
+                    if (sec == IntPtr.Zero) break;
+                    Native.ShowWindow(sec, 5);
+                }
+            }
+            catch { }
+        }
+
+        static void GracefulStopRetroBar(bool restoreNativeTray)
+        {
+            foreach (var p in Process.GetProcessesByName("RetroBar"))
+            {
+                try
+                {
+                    if (p.MainWindowHandle != IntPtr.Zero)
+                        p.CloseMainWindow();
+                    if (!p.WaitForExit(1400))
+                        p.Kill();
+                }
+                catch
+                {
+                    try { p.Kill(); } catch { }
+                }
+            }
+            Thread.Sleep(200);
+            if (restoreNativeTray)
+                EnsureNativeWindowsTaskbarVisible();
+        }
+
+        static bool IsDwmGlassRunning()
+        {
+            return Process.GetProcessesByName("DWMBlurGlassHost.dll").Length > 0;
+        }
+
+        static void ToggleDwmGlass(bool enable)
+        {
+            if (enable)
+            {
+                if (!IsDwmGlassRunning() && File.Exists(DwmHostExe))
+                {
+                    EnsureDwmDirectoryPermissions();
+                    AdaptDwmConfigForCurrentOs();
+                    if (!AreCurrentOsDwmSymbolsReady())
+                        DownloadCurrentOsDwmSymbols();
+
+                    WriteLiveProgress(T().ProgStartingDwmEngine);
+                    Process.Start(new ProcessStartInfo
+                    {
+                        FileName = DwmHostExe,
+                        Arguments = "runhost",
+                        WorkingDirectory = DwmDir,
+                        WindowStyle = ProcessWindowStyle.Hidden,
+                        UseShellExecute = false
+                    });
+                    Thread.Sleep(900);
+                }
+            }
+            else
+            {
+                foreach (string cls in new[] { "MDWMBlurGlassHostNotify", "DWMBlurGlassHostNotify" })
+                {
+                    IntPtr hHost = Native.FindWindowEx(new IntPtr(-3), IntPtr.Zero, cls, null);
+                    if (hHost != IntPtr.Zero)
+                    {
+                        Native.SendMessage(hHost, 0x8014, new IntPtr(1), IntPtr.Zero);
+                        Native.PostMessage(hHost, 0x0012, IntPtr.Zero, IntPtr.Zero);
+                        Thread.Sleep(450);
+                    }
+                }
+                foreach (var p in Process.GetProcessesByName("DWMBlurGlassHost.dll"))
+                {
+                    try { p.Kill(); } catch { }
+                }
+                Native.PostMessage(new IntPtr(0xFFFF), 0x031A, IntPtr.Zero, IntPtr.Zero);
+            }
+        }
+
+        static int RunHiddenCode(string exe, string args)
+        {
+            try
+            {
+                var p = Process.Start(new ProcessStartInfo
+                {
+                    FileName = exe,
+                    Arguments = args,
+                    UseShellExecute = false,
+                    CreateNoWindow = true
+                });
+                if (p == null) return -1;
+                p.WaitForExit();
+                return p.ExitCode;
+            }
+            catch { return -1; }
+        }
+
+        static bool RunSelfElevated(string args)
+        {
+            try
+            {
+                string self = Assembly.GetExecutingAssembly().Location;
+                var p = Process.Start(new ProcessStartInfo
+                {
+                    FileName = self,
+                    Arguments = args,
+                    Verb = "runas",
+                    UseShellExecute = true
+                });
+                if (p != null) p.WaitForExit();
+                return true;
+            }
+            catch { return false; }
+        }
+
+        static void RunSelfElevatedAsync(Window window, TextBlock txtStatus, Action refreshStates, string initialMsg, string args, Action<bool> onDone)
+        {
+            WriteLiveProgress(initialMsg);
+            txtStatus.Text = initialMsg;
+
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(260) };
+            string lastSeen = initialMsg;
+            int tickCount = 0;
+            timer.Tick += (s, e) =>
+            {
+                tickCount++;
+                try
+                {
+                    if (File.Exists(LiveProgressFile))
+                    {
+                        string cur = File.ReadAllText(LiveProgressFile, Encoding.UTF8).Trim();
+                        if (!string.IsNullOrEmpty(cur) && cur != lastSeen)
+                        {
+                            lastSeen = cur;
+                            txtStatus.Text = cur;
+                        }
+                    }
+                    if (tickCount % 6 == 0 && refreshStates != null)
+                        refreshStates();
+                }
+                catch { }
+            };
+            timer.Start();
+
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                bool ok = RunSelfElevated(args);
+                window.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    timer.Stop();
+                    if (refreshStates != null) refreshStates();
+                    if (onDone != null) onDone(ok);
+                }));
+            });
+        }
+
+        static void BackupOriginalNativeWallpaperIfNeeded()
+        {
+            try
+            {
+                if (File.Exists(OrigWallpaperPrefFile)) return;
+                using (var k = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop", false))
+                {
+                    if (k != null)
+                    {
+                        string cur = Convert.ToString(k.GetValue("WallPaper"));
+                        if (!string.IsNullOrEmpty(cur) && File.Exists(cur) &&
+                            !cur.StartsWith(WallpapersDir, StringComparison.OrdinalIgnoreCase))
+                        {
+                            Directory.CreateDirectory(AppRoot);
+                            File.WriteAllText(OrigWallpaperPrefFile, cur, new UTF8Encoding(false));
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
+
+        static void RestoreNativeSystemWallpaper()
+        {
+            try
+            {
+                if (File.Exists(OrigWallpaperPrefFile))
+                {
+                    string saved = File.ReadAllText(OrigWallpaperPrefFile, Encoding.UTF8).Trim();
+                    if (!string.IsNullOrEmpty(saved) && File.Exists(saved))
+                    {
+                        SetWallpaper(saved);
+                        return;
+                    }
+                }
+                string sysDefault = @"C:\Windows\Web\Wallpaper\Windows\img0.jpg";
+                if (File.Exists(sysDefault))
+                {
+                    SetWallpaper(sysDefault);
+                    return;
+                }
+                string fallback = IsWindows11OrNewer()
+                    ? System.IO.Path.Combine(WallpapersDir, @"Win10_11\Win11_Bloom_Default_2K.jpg")
+                    : System.IO.Path.Combine(WallpapersDir, @"Win10_11\Win10_Hero_Default_2K.jpg");
+                if (File.Exists(fallback))
+                    SetWallpaper(fallback);
+            }
+            catch { }
+        }
+
+        static void SetWallpaper(string fullPath)
+        {
+            if (string.IsNullOrEmpty(fullPath) || !File.Exists(fullPath)) return;
+            try
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop", true))
+                {
+                    if (k != null)
+                    {
+                        k.SetValue("WallpaperStyle", "10");
+                        k.SetValue("TileWallpaper", "0");
+                    }
+                }
+            }
+            catch { }
+            Native.SystemParametersInfo(20, 0, fullPath, 3);
+        }
+
+        // ======================== TASKBAR PREFERENCES & DYNAMIC XAML BUILDER ========================
+
+        static double ResolveAutoScale()
+        {
+            double dipW = SystemParameters.PrimaryScreenWidth;
+            if (dipW >= 3200) return 1.5;
+            if (dipW >= 2400) return 1.2;
+            return 1.0;
+        }
+
+        static string GetSavedScaleTag()
+        {
+            try
+            {
+                if (File.Exists(ScalePrefFile))
+                {
+                    string s = File.ReadAllText(ScalePrefFile).Trim();
+                    if (!string.IsNullOrEmpty(s)) return s;
+                }
+            }
+            catch { }
+            return "1.2";
+        }
+
+        static void SaveScaleTag(string tag)
+        {
+            try
+            {
+                Directory.CreateDirectory(AppRoot);
+                File.WriteAllText(ScalePrefFile, tag);
+            }
+            catch { }
+        }
+
+        static double ParseScaleTag(string tag)
+        {
+            if (string.Equals(tag, "Auto", StringComparison.OrdinalIgnoreCase))
+                return ResolveAutoScale();
+            double v;
+            if (double.TryParse(tag, NumberStyles.Float, CultureInfo.InvariantCulture, out v) && v >= 0.8 && v <= 2.5)
+                return v;
+            return 1.2;
+        }
+
+        static string GetSavedButtonStyle()
+        {
+            try
+            {
+                if (File.Exists(BtnStylePrefFile))
+                {
+                    string s = File.ReadAllText(BtnStylePrefFile).Trim();
+                    if (s == "IconOnly" || s == "CompactText" || s == "ClassicText") return s;
+                }
+            }
+            catch { }
+            return "IconOnly";
+        }
+
+        static void SaveButtonStyle(string style)
+        {
+            try
+            {
+                Directory.CreateDirectory(AppRoot);
+                File.WriteAllText(BtnStylePrefFile, style);
+            }
+            catch { }
+        }
+
+        static bool GetSavedMultiMon()
+        {
+            try
+            {
+                if (File.Exists(MultiMonPrefFile))
+                    return File.ReadAllText(MultiMonPrefFile).Trim() != "0";
+            }
+            catch { }
+            return true;
+        }
+
+        static void SaveMultiMon(bool enabled)
+        {
+            try
+            {
+                Directory.CreateDirectory(AppRoot);
+                File.WriteAllText(MultiMonPrefFile, enabled ? "1" : "0");
+            }
+            catch { }
+        }
+
+        static string GetSavedLastPresetKey()
+        {
+            try
+            {
+                if (File.Exists(LastPresetPrefFile))
+                {
+                    string s = File.ReadAllText(LastPresetPrefFile).Trim();
+                    if (!string.IsNullOrEmpty(s)) return s;
+                }
+            }
+            catch { }
+            return "Vista";
+        }
+
+        static void SaveLastPresetKey(string key)
+        {
+            try
+            {
+                Directory.CreateDirectory(AppRoot);
+                File.WriteAllText(LastPresetPrefFile, key);
+            }
+            catch { }
+        }
+
+        static string ResolveRetroBarThemeName(string baseTheme, string btnStyle)
+        {
+            Directory.CreateDirectory(RetroBarThemesDir);
+
+            if (baseTheme == "Windows 7 Aero")
+            {
+                if (btnStyle == "IconOnly")
+                    return "Windows 7 Aero - Hidden Labels";
+                if (btnStyle == "CompactText")
+                {
+                    string srcShown = System.IO.Path.Combine(RetroBarThemesDir, "Windows 7 Aero - Shown Labels.xaml");
+                    string dstCompactName = "Custom Compact - Windows 7 Aero";
+                    string dstCompactPath = System.IO.Path.Combine(RetroBarThemesDir, dstCompactName + ".xaml");
+                    if (File.Exists(srcShown))
+                    {
+                        string raw = File.ReadAllText(srcShown, Encoding.UTF8);
+                        int gt = raw.IndexOf('>');
+                        if (gt > 0 && raw.IndexOf("TaskButtonWidth", StringComparison.Ordinal) < 0)
+                        {
+                            string inject = "\r\n    <system:Double x:Key=\"TaskButtonWidth\">112</system:Double>\r\n    <system:Double x:Key=\"TaskButtonMinWidth\">52</system:Double>";
+                            raw = raw.Substring(0, gt + 1) + inject + raw.Substring(gt + 1);
+                        }
+                        File.WriteAllText(dstCompactPath, raw, new UTF8Encoding(false));
+                        return dstCompactName;
+                    }
+                    return "Windows 7 Aero - Shown Labels Small Spacing";
+                }
+                return "Windows 7 Aero - Shown Labels";
+            }
+
+            if (btnStyle == "IconOnly")
+            {
+                if (baseTheme == "Windows Vista Aero" && File.Exists(System.IO.Path.Combine(RetroBarThemesDir, "Windows Vista Aero - Hidden Labels.xaml")))
+                    return "Windows Vista Aero - Hidden Labels";
+
+                bool isW8 = (baseTheme == "Windows 8 Metro");
+                string btnW = isW8 ? "48" : "36";
+                string iconSz = isW8 ? "22" : "16";
+                string centerStyles = isW8
+                    ? "    <Style TargetType=\"Button\" x:Key=\"TaskButton\" BasedOn=\"{StaticResource TaskButton}\">\r\n" +
+                      "        <Setter Property=\"HorizontalContentAlignment\" Value=\"Center\" />\r\n" +
+                      "    </Style>\r\n" +
+                      "    <Style TargetType=\"Button\" x:Key=\"TaskButtonActive\" BasedOn=\"{StaticResource TaskButtonActive}\">\r\n" +
+                      "        <Setter Property=\"HorizontalContentAlignment\" Value=\"Center\" />\r\n" +
+                      "    </Style>\r\n" +
+                      "    <Style TargetType=\"Button\" x:Key=\"TaskButtonFlashing\" BasedOn=\"{StaticResource TaskButtonFlashing}\">\r\n" +
+                      "        <Setter Property=\"HorizontalContentAlignment\" Value=\"Center\" />\r\n" +
+                      "    </Style>\r\n"
+                    : "";
+
+                string customName = "Custom IconOnly - " + baseTheme;
+                string customPath = System.IO.Path.Combine(RetroBarThemesDir, customName + ".xaml");
+                string xaml =
+                    "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"\r\n" +
+                    "                    xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"\r\n" +
+                    "                    xmlns:system=\"clr-namespace:System;assembly=mscorlib\">\r\n" +
+                    "    <ResourceDictionary.MergedDictionaries>\r\n" +
+                    "        <ResourceDictionary Source=\"../BaseThemes/" + baseTheme + ".xaml\" />\r\n" +
+                    "    </ResourceDictionary.MergedDictionaries>\r\n" +
+                    "    <system:Double x:Key=\"TaskButtonWidth\">" + btnW + "</system:Double>\r\n" +
+                    "    <system:Double x:Key=\"TaskButtonMinWidth\">" + btnW + "</system:Double>\r\n" +
+                    centerStyles +
+                    "    <Style TargetType=\"Image\" x:Key=\"TaskIcon\">\r\n" +
+                    "        <Setter Property=\"Width\" Value=\"" + iconSz + "\" />\r\n" +
+                    "        <Setter Property=\"Height\" Value=\"" + iconSz + "\" />\r\n" +
+                    "        <Setter Property=\"Margin\" Value=\"0\" />\r\n" +
+                    "        <Setter Property=\"HorizontalAlignment\" Value=\"Center\" />\r\n" +
+                    "        <Setter Property=\"VerticalAlignment\" Value=\"Center\" />\r\n" +
+                    "    </Style>\r\n" +
+                    "    <Style TargetType=\"TextBlock\" x:Key=\"TaskLabel\">\r\n" +
+                    "        <Setter Property=\"Margin\" Value=\"0\" />\r\n" +
+                    "        <Setter Property=\"Width\" Value=\"0\" />\r\n" +
+                    "        <Setter Property=\"Height\" Value=\"0\" />\r\n" +
+                    "        <Setter Property=\"Visibility\" Value=\"Collapsed\" />\r\n" +
+                    "    </Style>\r\n" +
+                    "</ResourceDictionary>\r\n";
+                File.WriteAllText(customPath, xaml, new UTF8Encoding(false));
+                return customName;
+            }
+
+            if (btnStyle == "CompactText")
+            {
+                bool isW8 = (baseTheme == "Windows 8 Metro");
+                string maxW = isW8 ? "124" : "112";
+                string minW = isW8 ? "56" : "52";
+                string customName = "Custom Compact - " + baseTheme;
+                string customPath = System.IO.Path.Combine(RetroBarThemesDir, customName + ".xaml");
+                string xaml =
+                    "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"\r\n" +
+                    "                    xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\"\r\n" +
+                    "                    xmlns:system=\"clr-namespace:System;assembly=mscorlib\">\r\n" +
+                    "    <ResourceDictionary.MergedDictionaries>\r\n" +
+                    "        <ResourceDictionary Source=\"../BaseThemes/" + baseTheme + ".xaml\" />\r\n" +
+                    "    </ResourceDictionary.MergedDictionaries>\r\n" +
+                    "    <system:Double x:Key=\"TaskButtonWidth\">" + maxW + "</system:Double>\r\n" +
+                    "    <system:Double x:Key=\"TaskButtonMinWidth\">" + minW + "</system:Double>\r\n" +
+                    "</ResourceDictionary>\r\n";
+                File.WriteAllText(customPath, xaml, new UTF8Encoding(false));
+                return customName;
+            }
+
+            {
+                string customName = "Custom Classic - " + baseTheme;
+                string customPath = System.IO.Path.Combine(RetroBarThemesDir, customName + ".xaml");
+                string xaml =
+                    "<ResourceDictionary xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"\r\n" +
+                    "                    xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\">\r\n" +
+                    "    <ResourceDictionary.MergedDictionaries>\r\n" +
+                    "        <ResourceDictionary Source=\"../BaseThemes/" + baseTheme + ".xaml\" />\r\n" +
+                    "    </ResourceDictionary.MergedDictionaries>\r\n" +
+                    "</ResourceDictionary>\r\n";
+                File.WriteAllText(customPath, xaml, new UTF8Encoding(false));
+                return customName;
+            }
+        }
+
+        // ======================== 15 DISTINCT CLASSIC WINDOWS THEMES ========================
+
+        static string FormatCardSubtitle(string fullSubtitle)
+        {
+            if (BundleWallpapers || string.IsNullOrEmpty(fullSubtitle)) return fullSubtitle;
+            int idx = fullSubtitle.LastIndexOf(" · ", StringComparison.Ordinal);
+            return idx > 0 ? fullSubtitle.Substring(0, idx) : fullSubtitle;
+        }
+
+        static List<ThemePreset> GetPresetList(UiText t)
+        {
+            var w7Opts = new[] { "USER_IMAGE=1", "SMALL_ICONS=0", "LARGE_FONT=0", "DISABLE_MASK=0", "WHITE_SUBMENUS=1" };
+            var lhOpts = new[] { "USER_IMAGE=1", "SMALL_ICONS=0", "LARGE_FONT=0", "DISABLE_MASK=0", "TRANSPARENT_LESS=1" };
+            var vistaBasicOpts = new[] { "USER_IMAGE=1", "USER_NAME=0", "SMALL_ICONS=0", "LARGE_FONT=0", "NO_ICONS=0", "WHITE_SUBMENUS=1" };
+            var xpOpts = new[] { "USER_IMAGE=1", "USER_NAME=1", "SMALL_ICONS=0", "LARGE_FONT=0", "NO_ICONS=0", "CENTER_NAME=0" };
+            var c1Win2kMe = new[] { "CAPTION=1", "USER_IMAGE=0", "USER_NAME=0", "NO_ICONS=0", "SMALL_ICONS=0", "THICK_BORDER=1", "SOLID_SELECTION=0" };
+            var c1Win9x   = new[] { "CAPTION=1", "USER_IMAGE=0", "USER_NAME=0", "NO_ICONS=0", "SMALL_ICONS=0", "THICK_BORDER=1", "SOLID_SELECTION=1" };
+
+            Func<string, string> nm = k => (t.ThemeNames != null && t.ThemeNames.ContainsKey(k)) ? t.ThemeNames[k] : k;
+            Func<string, string> sb = k => (t.ThemeSubtitles != null && t.ThemeSubtitles.ContainsKey(k)) ? t.ThemeSubtitles[k] : "";
+
+            return new List<ThemePreset>
+            {
+                new ThemePreset {
+                    Key="Vista", DisplayName=nm("Vista"), Subtitle=sb("Vista"), IconKind="Vista",
+                    BaseRetroBarTheme="Windows Vista Aero", BlurBehind=true, Thumbnails=true, ShowDesktopBtn=false,
+                    MenuStyle="Win7", SkinC1="Windows Aero", SkinC2="Windows Aero", SkinW7="Windows Aero", SkinOptions=w7Opts,
+                    MenuCaption="Windows Vista", GlassOverride=1, GlassOpacity=68, GlassColor=0x00583A12, WallpaperRelPath=@"Vista\Vista_Aurora_2K.jpg"
+                },
+                new ThemePreset {
+                    Key="Win7", DisplayName=nm("Win7"), Subtitle=sb("Win7"), IconKind="Win7",
+                    BaseRetroBarTheme="Windows 7 Aero", BlurBehind=true, Thumbnails=true, ShowDesktopBtn=true,
+                    MenuStyle="Win7", SkinC1="Windows Aero", SkinC2="Windows Aero", SkinW7="Windows Aero", SkinOptions=w7Opts,
+                    MenuCaption="Windows 7", GlassOverride=1, GlassOpacity=55, GlassColor=0x00C8964A, WallpaperRelPath=@"Win7\Win7_Harmony_2K.jpg"
+                },
+                new ThemePreset {
+                    Key="VistaBasic", DisplayName=nm("VistaBasic"), Subtitle=sb("VistaBasic"), IconKind="VistaBasic",
+                    BaseRetroBarTheme="Windows Vista Basic", BlurBehind=false, Thumbnails=false, ShowDesktopBtn=false,
+                    MenuStyle="Classic2", SkinC1="Windows Basic", SkinC2="Windows Basic", SkinW7="Windows Aero", SkinOptions=vistaBasicOpts,
+                    MenuCaption="Windows Vista", GlassOverride=0, GlassOpacity=100, GlassColor=0x008A5C1A, WallpaperRelPath=@"Vista\Vista_Basic_Default_2K.jpg"
+                },
+                new ThemePreset {
+                    Key="Longhorn", DisplayName=nm("Longhorn"), Subtitle=sb("Longhorn"), IconKind="Longhorn",
+                    BaseRetroBarTheme="Windows Longhorn Aero", BlurBehind=true, Thumbnails=true, ShowDesktopBtn=false,
+                    MenuStyle="Win7", SkinC1="Smoked Glass", SkinC2="Smoked Glass", SkinW7="Midnight", SkinOptions=lhOpts,
+                    MenuCaption="Longhorn", GlassOverride=1, GlassOpacity=75, GlassColor=0x0038281B, WallpaperRelPath=@"Longhorn_Win8\Longhorn_Default_Field_2K.jpg"
+                },
+                new ThemePreset {
+                    Key="Win81", DisplayName=nm("Win81"), Subtitle=sb("Win81"), IconKind="Win8",
+                    BaseRetroBarTheme="Windows 8 Metro", BlurBehind=true, Thumbnails=true, ShowDesktopBtn=true,
+                    MenuStyle="Win7", SkinC1="Windows 8", SkinC2="Windows 8", SkinW7="Windows 8", SkinOptions=w7Opts,
+                    MenuCaption="Windows 8.1", GlassOverride=1, GlassOpacity=82, GlassColor=0x00B55214, WallpaperRelPath=@"Longhorn_Win8\Win81_Default_Harmony_2K.jpg"
+                },
+                new ThemePreset {
+                    Key="WinXP", DisplayName=nm("WinXP"), Subtitle=sb("WinXP"), IconKind="XPBlue",
+                    BaseRetroBarTheme="Windows XP Blue", BlurBehind=false, Thumbnails=false, ShowDesktopBtn=false,
+                    MenuStyle="Classic2", SkinC1="Windows XP Luna", SkinC2="Windows XP Luna", SkinVariationC2="Blue", SkinW7="Windows Aero", SkinOptions=xpOpts,
+                    MenuCaption="Windows XP", GlassOverride=0, GlassOpacity=100, GlassColor=0x00D87424, WallpaperRelPath=@"WinXP\WinXP_Bliss_2K.jpg"
+                },
+                new ThemePreset {
+                    Key="WinXPOlive", DisplayName=nm("WinXPOlive"), Subtitle=sb("WinXPOlive"), IconKind="XPOlive",
+                    BaseRetroBarTheme="Windows XP Olive Green", BlurBehind=false, Thumbnails=false, ShowDesktopBtn=false,
+                    MenuStyle="Classic2", SkinC1="Windows XP Luna", SkinC2="Windows XP Luna", SkinVariationC2="Olive green", SkinW7="Windows Aero", SkinOptions=xpOpts,
+                    MenuCaption="Windows XP", GlassOverride=0, GlassOpacity=100, GlassColor=0x0046826A, WallpaperRelPath=@"WinXP\WinXP_Autumn_2K.jpg"
+                },
+                new ThemePreset {
+                    Key="WinXPSilver", DisplayName=nm("WinXPSilver"), Subtitle=sb("WinXPSilver"), IconKind="XPSilver",
+                    BaseRetroBarTheme="Windows XP Silver", BlurBehind=false, Thumbnails=false, ShowDesktopBtn=false,
+                    MenuStyle="Classic2", SkinC1="Windows XP Luna", SkinC2="Windows XP Luna", SkinVariationC2="Silver", SkinW7="Windows Aero", SkinOptions=xpOpts,
+                    MenuCaption="Windows XP", GlassOverride=0, GlassOpacity=100, GlassColor=0x00B8B4B0, WallpaperRelPath=@"WinXP\WinXP_Ascent_2K.jpg"
+                },
+                new ThemePreset {
+                    Key="WinXPRoyale", DisplayName=nm("WinXPRoyale"), Subtitle=sb("WinXPRoyale"), IconKind="XPRoyale",
+                    BaseRetroBarTheme="Windows XP Royale", BlurBehind=false, Thumbnails=false, ShowDesktopBtn=false,
+                    MenuStyle="Classic2", SkinC1="Windows XP Luna", SkinC2="Windows XP Luna", SkinVariationC2="Blue", SkinW7="Windows Aero", SkinOptions=xpOpts,
+                    MenuCaption="Windows XP", GlassOverride=0, GlassOpacity=100, GlassColor=0x00C4661F, WallpaperRelPath=@"WinXP\WinXP_Royale_EnergyBliss_2K.jpg"
+                },
+                new ThemePreset {
+                    Key="WinXPZune", DisplayName=nm("WinXPZune"), Subtitle=sb("WinXPZune"), IconKind="XPZune",
+                    BaseRetroBarTheme="Windows XP Zune Style", BlurBehind=false, Thumbnails=false, ShowDesktopBtn=false,
+                    MenuStyle="Classic2", SkinC1="Smoked Glass", SkinC2="Smoked Glass", SkinW7="Midnight", SkinOptions=xpOpts,
+                    MenuCaption="Windows XP", GlassOverride=0, GlassOpacity=100, GlassColor=0x00242424, WallpaperRelPath=@"WinXP\WinXP_VortecDark_2K.jpg"
+                },
+                new ThemePreset {
+                    Key="Win2003", DisplayName=nm("Win2003"), Subtitle=sb("Win2003"), IconKind="Win2003",
+                    BaseRetroBarTheme="Windows Server 2003 Silver", BlurBehind=false, Thumbnails=false, ShowDesktopBtn=false,
+                    MenuStyle="Classic2", SkinC1="Classic Skin", SkinC2="Windows XP Luna", SkinVariationC2="Silver", SkinW7="Metallic", SkinOptions=xpOpts,
+                    MenuCaption="Windows Server 2003", GlassOverride=0, GlassOpacity=100, GlassColor=0x00B8B4B0, WallpaperRelPath=@"Win2003\Win2003_Server_Silver_2K.jpg"
+                },
+                new ThemePreset {
+                    Key="Win2000", DisplayName=nm("Win2000"), Subtitle=sb("Win2000"), IconKind="Win2000",
+                    BaseRetroBarTheme="Windows 2000", BlurBehind=false, Thumbnails=false, ShowDesktopBtn=false,
+                    MenuStyle="Classic1", SkinC1="Classic Skin", SkinC2="Classic Skin", SkinW7="Classic Skin", SkinOptions=c1Win2kMe,
+                    MenuCaption="Windows 2000", GlassOverride=0, GlassOpacity=100, GlassColor=0x00A56E3A, WallpaperRelPath=@"Win2000\Win2000_Pro_Default_2K.jpg"
+                },
+                new ThemePreset {
+                    Key="WinMe", DisplayName=nm("WinMe"), Subtitle=sb("WinMe"), IconKind="WinMe",
+                    BaseRetroBarTheme="Windows Me", BlurBehind=false, Thumbnails=false, ShowDesktopBtn=false,
+                    MenuStyle="Classic1", SkinC1="Classic Skin", SkinC2="Classic Skin", SkinW7="Classic Skin", SkinOptions=c1Win2kMe,
+                    MenuCaption="Windows Millennium", GlassOverride=0, GlassOpacity=100, GlassColor=0x00B57A4E, WallpaperRelPath=@"Win95_Me\WinMe_Default_2K.jpg"
+                },
+                new ThemePreset {
+                    Key="Win98", DisplayName=nm("Win98"), Subtitle=sb("Win98"), IconKind="Win98",
+                    BaseRetroBarTheme="Windows 95-98", BlurBehind=false, Thumbnails=false, ShowDesktopBtn=false,
+                    MenuStyle="Classic1", SkinC1="Classic Skin", SkinC2="Classic Skin", SkinW7="Classic Skin", SkinOptions=c1Win9x,
+                    MenuCaption="Windows 98", GlassOverride=0, GlassOpacity=100, GlassColor=0x00808000, WallpaperRelPath=@"Win98\Win98_Default_Flag_2K.jpg"
+                },
+                new ThemePreset {
+                    Key="Win95", DisplayName=nm("Win95"), Subtitle=sb("Win95"), IconKind="Win95",
+                    BaseRetroBarTheme="Windows 95", BlurBehind=false, Thumbnails=false, ShowDesktopBtn=false,
+                    MenuStyle="Classic1", SkinC1="Classic Skin", SkinC2="Classic Skin", SkinW7="Classic Skin", SkinOptions=c1Win9x,
+                    MenuCaption="Windows 95", GlassOverride=0, GlassOpacity=100, GlassColor=0x00808000, WallpaperRelPath=@"Win95_Me\Win95_Default_Clouds_2K.jpg"
+                }
+            };
+        }
+
+        static void WriteRetroBarSettings(ThemePreset cfg, double scale, string btnStyle, bool multiMon)
+        {
+            Directory.CreateDirectory(RetroBarData);
+            string resolvedTheme = ResolveRetroBarThemeName(cfg.BaseRetroBarTheme, btnStyle);
+            Func<bool, string> b = v => v ? "true" : "false";
+            bool showQl = cfg.Key != "Win95" && cfg.Key != "Win7" && cfg.Key != "Win81";
+            string scaleStr = scale.ToString("0.##", CultureInfo.InvariantCulture);
+
+            string targetCulture, rbLang, osLang, dwmXml;
+            bool anyFb;
+            ResolveAllThreePluginLanguages(GetSavedLangPref(), out targetCulture, out rbLang, out osLang, out dwmXml, out anyFb);
+
+            string json = "{\r\n" +
+                "  \"Theme\": \"" + resolvedTheme + "\",\r\n" +
+                "  \"Language\": \"" + rbLang + "\",\r\n" +
+                "  \"ShowClock\": true,\r\n" +
+                "  \"ShowInputLanguage\": true,\r\n" +
+                "  \"ShowQuickLaunch\": " + b(showQl) + ",\r\n" +
+                "  \"ShowDesktopButton\": " + b(cfg.ShowDesktopBtn) + ",\r\n" +
+                "  \"ShowMultiMon\": " + b(multiMon) + ",\r\n" +
+                "  \"PeekAtDesktop\": " + b(cfg.BlurBehind) + ",\r\n" +
+                "  \"ShowTaskThumbnails\": " + b(cfg.Thumbnails) + ",\r\n" +
+                "  \"AllowBlurBehind\": " + b(cfg.BlurBehind) + ",\r\n" +
+                "  \"AllowAlternateMaximizedAppearance\": " + b(cfg.BlurBehind) + ",\r\n" +
+                "  \"AllowFontSmoothing\": true,\r\n" +
+                "  \"AllowFontSmoothingMenu\": true,\r\n" +
+                "  \"CollapseNotifyIcons\": true,\r\n" +
+                "  \"LockTaskbar\": true,\r\n" +
+                "  \"AutoHide\": false,\r\n" +
+                "  \"ShowTaskBadges\": true,\r\n" +
+                "  \"Edge\": 3,\r\n" +
+                "  \"RowCount\": 1,\r\n" +
+                "  \"TaskbarScale\": " + scaleStr + ",\r\n" +
+                "  \"CheckForUpdates\": false\r\n" +
+                "}\r\n";
+            File.WriteAllText(System.IO.Path.Combine(RetroBarData, "settings.json"), json, new UTF8Encoding(false));
+        }
+
+        static string WriteOpenShellImportXml(ThemePreset cfg, string osLang)
+        {
+            Directory.CreateDirectory(AppRoot);
+            string xmlPath = System.IO.Path.Combine(AppRoot, "open_shell_active.xml");
+            Func<string, string> esc = s => SecurityElement.Escape(s ?? "");
+
+            string optTag = cfg.MenuStyle == "Classic1" ? "SkinOptionsC1"
+                          : cfg.MenuStyle == "Classic2" ? "SkinOptionsC2" : "SkinOptionsW7";
+
+            var sb = new StringBuilder();
+            sb.AppendLine("<?xml version=\"1.0\"?>");
+            sb.AppendLine("<Settings component=\"StartMenu\" version=\"4.4.198\">");
+            sb.AppendLine("\t<Language value=\"" + esc(osLang) + "\"/>");
+            sb.AppendLine("\t<MenuStyle value=\"" + esc(cfg.MenuStyle) + "\"/>");
+            sb.AppendLine("\t<SkinC1 value=\"" + esc(cfg.SkinC1 ?? "Classic Skin") + "\"/>");
+            sb.AppendLine("\t<SkinVariationC1 value=\"" + esc(cfg.SkinVariationC1 ?? "") + "\"/>");
+            sb.AppendLine("\t<SkinC2 value=\"" + esc(cfg.SkinC2 ?? "Windows XP Luna") + "\"/>");
+            sb.AppendLine("\t<SkinVariationC2 value=\"" + esc(cfg.SkinVariationC2 ?? "") + "\"/>");
+            sb.AppendLine("\t<SkinW7 value=\"" + esc(cfg.SkinW7 ?? "Windows Aero") + "\"/>");
+            sb.AppendLine("\t<SkinVariationW7 value=\"" + esc(cfg.SkinVariationW7 ?? "") + "\"/>");
+            if (cfg.SkinOptions != null && cfg.SkinOptions.Length > 0)
+            {
+                sb.AppendLine("\t<" + optTag + ">");
+                foreach (var opt in cfg.SkinOptions)
+                    sb.AppendLine("\t\t<Line>" + esc(opt) + "</Line>");
+                sb.AppendLine("\t</" + optTag + ">");
+            }
+            sb.AppendLine("\t<MenuCaption value=\"" + esc(cfg.MenuCaption ?? "Windows") + "\"/>");
+            sb.AppendLine("\t<GlassOverride value=\"" + cfg.GlassOverride + "\"/>");
+            sb.AppendLine("\t<GlassOpacity value=\"" + cfg.GlassOpacity + "\"/>");
+            sb.AppendLine("\t<GlassColor value=\"" + cfg.GlassColor + "\"/>");
+            sb.AppendLine("\t<EnableStartButton value=\"0\"/>");
+            sb.AppendLine("\t<CustomTaskbar value=\"0\"/>");
+            sb.AppendLine("\t<SkipMetro value=\"1\"/>");
+            sb.AppendLine("\t<OpenWindowsMenu value=\"0\"/>");
+            sb.AppendLine("</Settings>");
+
+            File.WriteAllText(xmlPath, sb.ToString(), new UTF8Encoding(false));
+            return xmlPath;
+        }
+
+        static string ApplyPreset(ThemePreset cfg, double scale, string btnStyle, bool multiMon, bool applyWallpaperAndMenu)
+        {
+            UiText t = T();
+            SaveLastPresetKey(cfg.Key);
+            ApplyCrossPcSystemVisualOptimizations(cfg.BlurBehind);
+
+            GracefulStopRetroBar(false);
+            WriteRetroBarSettings(cfg, scale, btnStyle, multiMon);
+
+            string targetCulture, rbLang, osLang, dwmXml;
+            bool anyFb;
+            ResolveAllThreePluginLanguages(GetSavedLangPref(), out targetCulture, out rbLang, out osLang, out dwmXml, out anyFb);
+
+            string prevOsLang = null;
+            string osXmlPath = null;
+            if (applyWallpaperAndMenu)
+            {
+                if (BundleWallpapers)
+                    BackupOriginalNativeWallpaperIfNeeded();
+
+                TryCopyBundledOpenShellDllsToProgData();
+
+                try
+                {
+                    using (var kPrev = Registry.CurrentUser.OpenSubKey(@"Software\OpenShell\OpenShell\Settings", false))
+                    {
+                        if (kPrev != null) prevOsLang = Convert.ToString(kPrev.GetValue("Language"));
+                    }
+                }
+                catch { }
+
+                using (var shared = Registry.CurrentUser.CreateSubKey(@"Software\OpenShell\OpenShell\Settings"))
+                {
+                    shared.SetValue("Language", osLang, RegistryValueKind.String);
+                }
+                using (var sm = Registry.CurrentUser.CreateSubKey(@"Software\OpenShell\StartMenu\Settings"))
+                {
+                    sm.SetValue("MenuStyle", cfg.MenuStyle, RegistryValueKind.String);
+                    sm.SetValue("SkinC1", cfg.SkinC1 ?? "Classic Skin", RegistryValueKind.String);
+                    sm.SetValue("SkinVariationC1", cfg.SkinVariationC1 ?? "", RegistryValueKind.String);
+                    sm.SetValue("SkinC2", cfg.SkinC2 ?? "Windows XP Luna", RegistryValueKind.String);
+                    sm.SetValue("SkinVariationC2", cfg.SkinVariationC2 ?? "", RegistryValueKind.String);
+                    sm.SetValue("SkinW7", cfg.SkinW7 ?? "Windows Aero", RegistryValueKind.String);
+                    sm.SetValue("SkinVariationW7", cfg.SkinVariationW7 ?? "", RegistryValueKind.String);
+                    sm.SetValue("MenuCaption", cfg.MenuCaption ?? "Windows", RegistryValueKind.String);
+                    sm.SetValue("GlassOverride", cfg.GlassOverride, RegistryValueKind.DWord);
+                    sm.SetValue("GlassOpacity", cfg.GlassOpacity, RegistryValueKind.DWord);
+                    sm.SetValue("GlassColor", cfg.GlassColor, RegistryValueKind.DWord);
+                    sm.SetValue("EnableStartButton", 0, RegistryValueKind.DWord);
+                    sm.SetValue("CustomTaskbar", 0, RegistryValueKind.DWord);
+                    sm.SetValue("SkipMetro", 1, RegistryValueKind.DWord);
+                    sm.SetValue("OpenWindowsMenu", 0, RegistryValueKind.DWord);
+                    sm.SetValue("Language", osLang, RegistryValueKind.String);
+
+                    string optKey = cfg.MenuStyle == "Classic1" ? "SkinOptionsC1"
+                                  : cfg.MenuStyle == "Classic2" ? "SkinOptionsC2" : "SkinOptionsW7";
+                    if (cfg.SkinOptions != null)
+                        sm.SetValue(optKey, cfg.SkinOptions, RegistryValueKind.MultiString);
+                }
+
+                osXmlPath = WriteOpenShellImportXml(cfg, osLang);
+
+                if (BundleWallpapers)
+                {
+                    string wpPath = System.IO.Path.Combine(WallpapersDir, cfg.WallpaperRelPath);
+                    SetWallpaper(wpPath);
+                }
+            }
+
+            if (File.Exists(RetroBarExe))
+                Process.Start(new ProcessStartInfo { FileName = RetroBarExe, UseShellExecute = true });
+
+            if (applyWallpaperAndMenu && File.Exists(OpenShellExe))
+            {
+                bool langChanged = !string.Equals(prevOsLang ?? "", osLang, StringComparison.OrdinalIgnoreCase);
+                if (langChanged && Process.GetProcessesByName("StartMenu").Length > 0)
+                {
+                    RunHiddenCode(OpenShellExe, "-exit");
+                    Thread.Sleep(350);
+                }
+                if (Process.GetProcessesByName("StartMenu").Length == 0)
+                {
+                    Process.Start(new ProcessStartInfo { FileName = OpenShellExe, UseShellExecute = true });
+                    Thread.Sleep(450);
+                }
+                if (!string.IsNullOrEmpty(osXmlPath) && File.Exists(osXmlPath))
+                    RunHiddenCode(OpenShellExe, "-xml \"" + osXmlPath + "\"");
+            }
+
+            string styleText = btnStyle == "IconOnly" ? t.StyleShortIconOnly : (btnStyle == "CompactText" ? t.StyleShortCompact : t.StyleShortClassic);
+            return string.Format(t.StatusAppliedPresetFmt, cfg.DisplayName, styleText, (int)Math.Round(scale * 100), DateTime.Now.ToString("HH:mm:ss"));
+        }
+
+        // ======================== VECTOR OS ICON BUILDER ========================
+
+        static FrameworkElement BuildOsIcon(string kind)
+        {
+            string xamlIcon;
+            if (kind == "Vista" || kind == "Win7" || kind == "Longhorn")
+            {
+                string c0 = kind == "Win7" ? "#A6F6FF" : (kind == "Longhorn" ? "#CBD5E1" : "#62F4FF");
+                string c1 = kind == "Win7" ? "#1E92D6" : (kind == "Longhorn" ? "#475569" : "#0A6494");
+                string c2 = kind == "Win7" ? "#08294D" : (kind == "Longhorn" ? "#0F172A" : "#031322");
+                string stroke = kind == "Win7" ? "#9BD9FF" : (kind == "Longhorn" ? "#94A3B8" : "#68BBE8");
+                xamlIcon = @"
+<Grid xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Width='36' Height='36' HorizontalAlignment='Left' UseLayoutRounding='True' SnapsToDevicePixels='True'>
+    <Ellipse Stroke='#182636' StrokeThickness='1.2' Fill='#061626'/>
+    <Ellipse Margin='1.1' Stroke='" + stroke + @"' StrokeThickness='1.1'>
+        <Ellipse.Fill>
+            <RadialGradientBrush Center='0.5,0.82' GradientOrigin='0.5,0.84' RadiusX='0.76' RadiusY='0.76'>
+                <GradientStop Color='" + c0 + @"' Offset='0'/>
+                <GradientStop Color='" + c1 + @"' Offset='0.52'/>
+                <GradientStop Color='" + c2 + @"' Offset='1'/>
+            </RadialGradientBrush>
+        </Ellipse.Fill>
+    </Ellipse>
+    <Ellipse Width='25' Height='14' VerticalAlignment='Top' Margin='0,2.4,0,0'>
+        <Ellipse.Fill>
+            <LinearGradientBrush StartPoint='0.5,0' EndPoint='0.5,1'>
+                <GradientStop Color='#B8FFFFFF' Offset='0'/>
+                <GradientStop Color='#08FFFFFF' Offset='1'/>
+            </LinearGradientBrush>
+        </Ellipse.Fill>
+    </Ellipse>
+    <Viewbox Width='19' Height='19' HorizontalAlignment='Center' VerticalAlignment='Center'>
+        <Canvas Width='24' Height='24'>
+            <Path Data='M 2.3,4.2 C 5.8,2.3 8.9,2.7 11.4,4.4 L 9.9,11.1 C 7.4,9.4 4.4,9.0 0.9,10.9 Z' Fill='#F25022'/>
+            <Path Data='M 12.7,5.1 C 15.6,6.8 18.7,7.1 22.3,5.2 L 20.8,11.9 C 17.2,13.8 14.2,13.5 11.3,11.8 Z' Fill='#7FBA00'/>
+            <Path Data='M 0.7,12.4 C 4.2,10.6 7.3,10.9 9.7,12.6 L 8.2,19.4 C 5.7,17.7 2.7,17.3 -0.7,19.1 Z' Fill='#00A4EF'/>
+            <Path Data='M 11.0,13.3 C 14.0,15.0 17.0,15.3 20.6,13.5 L 19.1,20.3 C 15.5,22.1 12.5,21.8 9.6,20.1 Z' Fill='#FFB900'/>
+        </Canvas>
+    </Viewbox>
+</Grid>";
+            }
+            else if (kind == "Win8")
+            {
+                xamlIcon = @"
+<Border xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Width='36' Height='36' CornerRadius='8' Background='#0078D7' HorizontalAlignment='Left' UseLayoutRounding='True' SnapsToDevicePixels='True'>
+    <Viewbox Width='19' Height='19'>
+        <Canvas Width='24' Height='24'>
+            <Path Data='M 2,4.7 L 10.2,3.5 L 10.2,11.35 L 2,11.35 Z' Fill='#FFFFFF'/>
+            <Path Data='M 11.65,3.3 L 22,1.8 L 22,11.35 L 11.65,11.35 Z' Fill='#FFFFFF'/>
+            <Path Data='M 2,12.65 L 10.2,12.65 L 10.2,20.5 L 2,19.3 Z' Fill='#FFFFFF'/>
+            <Path Data='M 11.65,12.65 L 22,12.65 L 22,22.2 L 11.65,20.7 Z' Fill='#FFFFFF'/>
+        </Canvas>
+    </Viewbox>
+</Border>";
+            }
+            else if (kind.StartsWith("XP") || kind == "VistaBasic" || kind == "Win2003")
+            {
+                string g0 = "#4790F2", g1 = "#1F5CC4";
+                if (kind == "XPOlive") { g0 = "#9AB86C"; g1 = "#5E7B37"; }
+                else if (kind == "XPSilver") { g0 = "#CBD5E1"; g1 = "#64748B"; }
+                else if (kind == "Win2003") { g0 = "#E2E8F0"; g1 = "#5A6B82"; }
+                else if (kind == "XPRoyale") { g0 = "#38BDF8"; g1 = "#0369A1"; }
+                else if (kind == "XPZune") { g0 = "#334155"; g1 = "#0F172A"; }
+                else if (kind == "VistaBasic") { g0 = "#3898C8"; g1 = "#1B5E85"; }
+
+                string borderStroke = kind == "XPZune" ? " BorderBrush='#F97316' BorderThickness='1.6'"
+                                    : (kind == "Win2003" ? " BorderBrush='#94A3B8' BorderThickness='1.5'" : "");
+                xamlIcon = @"
+<Border xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Width='36' Height='36' CornerRadius='8' HorizontalAlignment='Left' UseLayoutRounding='True' SnapsToDevicePixels='True'" + borderStroke + @">
+    <Border.Background>
+        <LinearGradientBrush StartPoint='0,0' EndPoint='0,1'>
+            <GradientStop Color='" + g0 + @"' Offset='0'/>
+            <GradientStop Color='" + g1 + @"' Offset='1'/>
+        </LinearGradientBrush>
+    </Border.Background>
+    <Viewbox Width='20' Height='20'>
+        <Canvas Width='24' Height='24'>
+            <Path Data='M 2.3,4.2 C 5.8,2.3 8.9,2.7 11.4,4.4 L 9.9,11.1 C 7.4,9.4 4.4,9.0 0.9,10.9 Z' Fill='#F25022'/>
+            <Path Data='M 12.7,5.1 C 15.6,6.8 18.7,7.1 22.3,5.2 L 20.8,11.9 C 17.2,13.8 14.2,13.5 11.3,11.8 Z' Fill='#7FBA00'/>
+            <Path Data='M 0.7,12.4 C 4.2,10.6 7.3,10.9 9.7,12.6 L 8.2,19.4 C 5.7,17.7 2.7,17.3 -0.7,19.1 Z' Fill='#00A4EF'/>
+            <Path Data='M 11.0,13.3 C 14.0,15.0 17.0,15.3 20.6,13.5 L 19.1,20.3 C 15.5,22.1 12.5,21.8 9.6,20.1 Z' Fill='#FFB900'/>
+        </Canvas>
+    </Viewbox>
+</Border>";
+            }
+            else
+            {
+                string bg = "#008080";
+                if (kind == "Win2000") bg = "#3A6EA5";
+                else if (kind == "WinMe") bg = "#4B82BE";
+                else if (kind == "Win95") bg = "#527A7A";
+
+                xamlIcon = @"
+<Border xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' Width='36' Height='36' CornerRadius='6' Background='" + bg + @"' BorderBrush='#CBD5E1' BorderThickness='1.2' HorizontalAlignment='Left' UseLayoutRounding='True' SnapsToDevicePixels='True'>
+    <Viewbox Width='22' Height='22'>
+        <Canvas Width='24' Height='24'>
+            <Rectangle Canvas.Left='1.0' Canvas.Top='5.2' Width='2.2' Height='2.2' Fill='#FF3B20'/>
+            <Rectangle Canvas.Left='4.0' Canvas.Top='4.8' Width='1.8' Height='2.2' Fill='#111827'/>
+            <Rectangle Canvas.Left='6.6' Canvas.Top='5.0' Width='2.4' Height='2.4' Fill='#FF3B20'/>
+            <Rectangle Canvas.Left='1.0' Canvas.Top='9.6' Width='2.2' Height='2.2' Fill='#FF3B20'/>
+            <Rectangle Canvas.Left='4.0' Canvas.Top='9.2' Width='1.8' Height='2.2' Fill='#111827'/>
+            <Rectangle Canvas.Left='6.6' Canvas.Top='9.4' Width='2.4' Height='2.4' Fill='#FF3B20'/>
+            <Rectangle Canvas.Left='1.0' Canvas.Top='14.0' Width='2.2' Height='2.2' Fill='#1E88E5'/>
+            <Rectangle Canvas.Left='4.0' Canvas.Top='13.6' Width='1.8' Height='2.2' Fill='#111827'/>
+            <Rectangle Canvas.Left='6.6' Canvas.Top='13.8' Width='2.4' Height='2.4' Fill='#1E88E5'/>
+            <Rectangle Canvas.Left='1.0' Canvas.Top='18.2' Width='2.2' Height='2.2' Fill='#1E88E5'/>
+            <Rectangle Canvas.Left='4.0' Canvas.Top='17.8' Width='1.8' Height='2.2' Fill='#111827'/>
+            <Rectangle Canvas.Left='6.6' Canvas.Top='18.0' Width='2.4' Height='2.4' Fill='#1E88E5'/>
+            <Path Data='M 9.8,3.2 C 13.8,1.5 18.5,2.2 22.8,4.4 L 20.2,21.0 C 15.8,18.8 11.2,18.1 7.4,19.8 Z' Fill='#111827'/>
+            <Path Data='M 11.0,4.8 C 13.0,4.0 14.9,4.0 16.4,4.5 L 15.5,10.6 C 13.9,10.1 12.1,10.1 10.1,10.9 Z' Fill='#FF3B20'/>
+            <Path Data='M 17.6,4.9 C 19.2,5.4 20.4,6.0 21.5,6.6 L 20.4,12.6 C 19.2,11.9 18.0,11.4 16.6,11.0 Z' Fill='#4CD934'/>
+            <Path Data='M 9.8,12.4 C 11.7,11.6 13.6,11.6 15.2,12.1 L 14.3,18.0 C 12.7,17.5 10.9,17.5 8.9,18.3 Z' Fill='#0A7CFF'/>
+            <Path Data='M 16.4,12.5 C 17.9,12.9 19.2,13.5 20.2,14.2 L 19.2,19.8 C 18.0,19.1 16.8,18.6 15.4,18.2 Z' Fill='#FFD60A'/>
+        </Canvas>
+    </Viewbox>
+</Border>";
+            }
+
+            using (var sr = new StringReader(xamlIcon))
+            using (var xr = XmlReader.Create(sr))
+            {
+                return (FrameworkElement)XamlReader.Load(xr);
+            }
+        }
+
+        // ======================== MAIN TABBED WPF WINDOW (LIVE MULTI-LANGUAGE SUPPORT) ========================
+
+        static Window BuildMainWindow()
+        {
+            UiText t = T();
+            string shellXaml = @"
+<Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
+        xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
+        Width='900' Height='780'
+        MinWidth='760' MinHeight='540'
+        WindowStartupLocation='CenterScreen'
+        ResizeMode='CanResize'
+        Background='#F1F5F9'
+        UseLayoutRounding='True'
+        SnapsToDevicePixels='True'>
+    <Window.Resources>
+        <Style x:Key='ThemeCardBtn' TargetType='Button'>
+            <Setter Property='Background' Value='#FFFFFF'/>
+            <Setter Property='BorderBrush' Value='#DCE4EE'/>
+            <Setter Property='BorderThickness' Value='1'/>
+            <Setter Property='Padding' Value='11,9'/>
+            <Setter Property='Cursor' Value='Hand'/>
+            <Setter Property='HorizontalContentAlignment' Value='Stretch'/>
+            <Setter Property='Template'>
+                <Setter.Value>
+                    <ControlTemplate TargetType='Button'>
+                        <Border x:Name='Bd' Background='{TemplateBinding Background}' BorderBrush='{TemplateBinding BorderBrush}' BorderThickness='{TemplateBinding BorderThickness}' CornerRadius='10' Padding='{TemplateBinding Padding}'>
+                            <ContentPresenter HorizontalAlignment='Stretch' VerticalAlignment='Center'/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property='IsMouseOver' Value='True'>
+                                <Setter TargetName='Bd' Property='Background' Value='#EFF8FF'/>
+                                <Setter TargetName='Bd' Property='BorderBrush' Value='#2E90FA'/>
+                            </Trigger>
+                            <Trigger Property='IsPressed' Value='True'>
+                                <Setter TargetName='Bd' Property='Background' Value='#E0F2FE'/>
+                                <Setter TargetName='Bd' Property='BorderBrush' Value='#026AA2'/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key='ActionBtn' TargetType='Button'>
+            <Setter Property='Background' Value='#0F6CBD'/>
+            <Setter Property='Foreground' Value='#FFFFFF'/>
+            <Setter Property='FontWeight' Value='SemiBold'/>
+            <Setter Property='FontSize' Value='12.5'/>
+            <Setter Property='Padding' Value='14,0'/>
+            <Setter Property='Height' Value='33'/>
+            <Setter Property='Cursor' Value='Hand'/>
+            <Setter Property='Template'>
+                <Setter.Value>
+                    <ControlTemplate TargetType='Button'>
+                        <Border x:Name='Bd' Background='{TemplateBinding Background}' CornerRadius='8' Padding='{TemplateBinding Padding}'>
+                            <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property='IsMouseOver' Value='True'>
+                                <Setter TargetName='Bd' Property='Opacity' Value='0.9'/>
+                            </Trigger>
+                            <Trigger Property='IsPressed' Value='True'>
+                                <Setter TargetName='Bd' Property='Opacity' Value='0.78'/>
+                            </Trigger>
+                            <Trigger Property='IsEnabled' Value='False'>
+                                <Setter TargetName='Bd' Property='Opacity' Value='0.45'/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key='SecondaryBtn' TargetType='Button' BasedOn='{StaticResource ActionBtn}'>
+            <Setter Property='Background' Value='#FFFFFF'/>
+            <Setter Property='Foreground' Value='#1E293B'/>
+            <Setter Property='Template'>
+                <Setter.Value>
+                    <ControlTemplate TargetType='Button'>
+                        <Border x:Name='Bd' Background='{TemplateBinding Background}' BorderBrush='#CBD5E1' BorderThickness='1' CornerRadius='8' Padding='{TemplateBinding Padding}'>
+                            <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property='IsMouseOver' Value='True'>
+                                <Setter TargetName='Bd' Property='Background' Value='#F8FAFC'/>
+                                <Setter TargetName='Bd' Property='BorderBrush' Value='#64748B'/>
+                            </Trigger>
+                            <Trigger Property='IsPressed' Value='True'>
+                                <Setter TargetName='Bd' Property='Background' Value='#E2E8F0'/>
+                            </Trigger>
+                            <Trigger Property='IsEnabled' Value='False'>
+                                <Setter TargetName='Bd' Property='Opacity' Value='0.45'/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType='TabItem'>
+            <Setter Property='FontSize' Value='12.5'/>
+            <Setter Property='FontWeight' Value='SemiBold'/>
+            <Setter Property='Padding' Value='13,8'/>
+            <Setter Property='Cursor' Value='Hand'/>
+        </Style>
+    </Window.Resources>
+</Window>";
+
+            Window window;
+            using (var sr = new StringReader(shellXaml))
+            using (var xr = XmlReader.Create(sr))
+            {
+                window = (Window)XamlReader.Load(xr);
+            }
+
+            Rect wa = SystemParameters.WorkArea;
+            if (window.Width > wa.Width - 28) window.Width = Math.Max(window.MinWidth, wa.Width - 28);
+            if (window.Height > wa.Height - 28) window.Height = Math.Max(window.MinHeight, wa.Height - 28);
+
+            RebuildWindowUi(window, 0, null);
+            return window;
+        }
+
+        static void RebuildWindowUi(Window window, int selectedTabIndex, string overrideStatusMsg)
+        {
+            UiText t = T();
+            window.Title = t.AppTitle;
+            window.FontFamily = new FontFamily(t.FontFamily);
+
+            Func<string, string> E = s => SecurityElement.Escape(s ?? "");
+
+            string contentXaml = @"
+<Grid xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
+      xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
+    <Grid.RowDefinitions>
+        <RowDefinition Height='Auto'/>
+        <RowDefinition Height='*'/>
+        <RowDefinition Height='Auto'/>
+    </Grid.RowDefinitions>
+
+    <!-- Header Banner (No subtitle, No software version numbers) -->
+    <Border Grid.Row='0' Padding='22,14'>
+        <Border.Background>
+            <LinearGradientBrush StartPoint='0,0' EndPoint='1,1'>
+                <GradientStop Color='#0D253F' Offset='0.0'/>
+                <GradientStop Color='#124E78' Offset='0.55'/>
+                <GradientStop Color='#1B7A9E' Offset='1.0'/>
+            </LinearGradientBrush>
+        </Border.Background>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width='Auto'/>
+                <ColumnDefinition Width='*'/>
+                <ColumnDefinition Width='Auto'/>
+            </Grid.ColumnDefinitions>
+            <Grid Width='38' Height='38' Margin='0,0,13,0' VerticalAlignment='Center'>
+                <Ellipse Width='38' Height='38' Stroke='#A8E8FF' StrokeThickness='1.3'>
+                    <Ellipse.Fill>
+                        <RadialGradientBrush Center='0.5,0.84' GradientOrigin='0.5,0.86' RadiusX='0.72' RadiusY='0.72'>
+                            <GradientStop Color='#8CF6FF' Offset='0'/>
+                            <GradientStop Color='#1A88C9' Offset='0.48'/>
+                            <GradientStop Color='#0B4678' Offset='0.8'/>
+                            <GradientStop Color='#051D36' Offset='1'/>
+                        </RadialGradientBrush>
+                    </Ellipse.Fill>
+                </Ellipse>
+                <Viewbox Width='20' Height='20' HorizontalAlignment='Center' VerticalAlignment='Center'>
+                    <Canvas Width='24' Height='24'>
+                        <Path Data='M 2,4 C 6,2 9,2.5 11.5,4.2 L 10,11.2 C 7.5,9.5 4.5,9.2 1,11 Z' Fill='#F25022'/>
+                        <Path Data='M 13,5 C 16,6.8 19,7 22.5,5.2 L 21,12.2 C 17.5,14 14.5,13.8 11.5,12 Z' Fill='#7FBA00'/>
+                        <Path Data='M 1,13 C 4.5,11.2 7.5,11.5 10,13.2 L 8.5,20.2 C 6,18.5 3,18.2 0,20 Z' Fill='#00A4EF'/>
+                        <Path Data='M 11.5,14 C 14.5,15.8 17.5,16 21,14.2 L 19.5,21.2 C 16,23 13,22.8 10,21 Z' Fill='#FFB900'/>
+                    </Canvas>
+                </Viewbox>
+                <Ellipse Width='28' Height='14' VerticalAlignment='Top' Margin='0,3,0,0'>
+                    <Ellipse.Fill>
+                        <LinearGradientBrush StartPoint='0,0' EndPoint='0,1'>
+                            <GradientStop Color='#A8FFFFFF' Offset='0'/>
+                            <GradientStop Color='#00FFFFFF' Offset='1'/>
+                        </LinearGradientBrush>
+                    </Ellipse.Fill>
+                </Ellipse>
+            </Grid>
+            <TextBlock Grid.Column='1' Text='" + E(t.AppTitle) + @"' Foreground='#FFFFFF' FontSize='19' FontWeight='Bold' VerticalAlignment='Center' TextTrimming='CharacterEllipsis' Margin='0,0,12,0'/>
+            <Border x:Name='GlassBadge' Grid.Column='2' CornerRadius='14' Padding='11,5' VerticalAlignment='Center' Background='#33FFFFFF' BorderBrush='#66FFFFFF' BorderThickness='1'>
+                <StackPanel Orientation='Horizontal'>
+                    <Ellipse x:Name='GlassDot' Width='8' Height='8' Fill='#4ADE80' Margin='0,0,7,0' VerticalAlignment='Center'/>
+                    <TextBlock x:Name='GlassBadgeText' Text='" + E(t.GlassBadgeChecking) + @"' Foreground='#FFFFFF' FontSize='12' FontWeight='SemiBold'/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Border>
+
+    <!-- Main TabControl -->
+    <TabControl x:Name='MainTabs' Grid.Row='1' Margin='14,10,14,6' Background='Transparent' BorderThickness='0'>
+
+        <!-- TAB 1: Classic Themes & Taskbar Settings -->
+        <TabItem Header='" + E((t.Tab1Header ?? "").Trim()) + @"'>
+            <Grid Margin='4,10,4,2'>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height='Auto'/>
+                    <RowDefinition Height='*'/>
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row='0' Background='#FFFFFF' BorderBrush='#DCE4EE' BorderThickness='1' CornerRadius='10' Padding='12,9' Margin='0,0,0,10'>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width='Auto'/>
+                            <ColumnDefinition Width='166'/>
+                            <ColumnDefinition Width='Auto'/>
+                            <ColumnDefinition Width='146'/>
+                            <ColumnDefinition Width='Auto'/>
+                            <ColumnDefinition Width='*'/>
+                            <ColumnDefinition Width='Auto'/>
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Grid.Column='0' Text='" + E(t.LblTaskbarStyle) + @"' VerticalAlignment='Center' Foreground='#334155' FontWeight='SemiBold' FontSize='12.3' Margin='0,0,6,0'/>
+                        <ComboBox x:Name='CmbBtnStyle' Grid.Column='1' Height='30' VerticalContentAlignment='Center' FontSize='12.2'>
+                            <ComboBoxItem Content='" + E(t.StyleIconOnly) + @"' Tag='IconOnly' IsSelected='True'/>
+                            <ComboBoxItem Content='" + E(t.StyleCompactText) + @"' Tag='CompactText'/>
+                            <ComboBoxItem Content='" + E(t.StyleClassicText) + @"' Tag='ClassicText'/>
+                        </ComboBox>
+
+                        <TextBlock Grid.Column='2' Text='" + E(t.LblScale) + @"' VerticalAlignment='Center' Foreground='#334155' FontWeight='SemiBold' FontSize='12.3' Margin='12,0,6,0'/>
+                        <ComboBox x:Name='CmbScale' Grid.Column='3' Height='30' VerticalContentAlignment='Center' FontSize='12.2'>
+                            <ComboBoxItem Content='" + E(t.ScaleAuto) + @"' Tag='Auto'/>
+                            <ComboBoxItem Content='" + E(t.Scale100) + @"' Tag='1.0'/>
+                            <ComboBoxItem Content='" + E(t.Scale120) + @"' Tag='1.2' IsSelected='True'/>
+                            <ComboBoxItem Content='" + E(t.Scale125) + @"' Tag='1.25'/>
+                            <ComboBoxItem Content='" + E(t.Scale150) + @"' Tag='1.5'/>
+                        </ComboBox>
+
+                        <CheckBox x:Name='ChkMultiMon' Grid.Column='4' Content='" + E(t.ChkMultiMon) + @"' IsChecked='True' VerticalAlignment='Center' VerticalContentAlignment='Center' FontSize='12' Foreground='#334155' FontWeight='SemiBold' Margin='12,0,8,0' ToolTip='" + E(t.ChkMultiMonTip) + @"'/>
+
+                        <Button x:Name='BtnWin11Top' Grid.Column='6' Height='30' Padding='12,0' ToolTip='" + E(t.BtnRestoreNativeTip) + @"'>
+                            <StackPanel Orientation='Horizontal'>
+                                <Canvas Width='14' Height='14' Margin='0,0,6,0' VerticalAlignment='Center'>
+                                    <Rectangle Canvas.Left='0' Canvas.Top='0' Width='6' Height='6' Fill='#0078D4'/>
+                                    <Rectangle Canvas.Left='7.5' Canvas.Top='0' Width='6' Height='6' Fill='#2899F5'/>
+                                    <Rectangle Canvas.Left='0' Canvas.Top='7.5' Width='6' Height='6' Fill='#0066B8'/>
+                                    <Rectangle Canvas.Left='7.5' Canvas.Top='7.5' Width='6' Height='6' Fill='#1A86E0'/>
+                                </Canvas>
+                                <TextBlock Text='" + E(t.BtnRestoreNative) + @"' FontSize='12'/>
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <ScrollViewer Grid.Row='1' VerticalScrollBarVisibility='Auto' Padding='0,0,4,0'>
+                    <UniformGrid x:Name='ThemesGrid' Columns='2'/>
+                </ScrollViewer>
+            </Grid>
+        </TabItem>
+
+        <!-- TAB 2: Wallpapers & Aero Glass -->
+        <TabItem x:Name='TabWpGlass' Header='" + E(((BundleWallpapers ? t.Tab2HeaderFull : t.Tab2HeaderNoWp) ?? "").Trim()) + @"'>
+            <ScrollViewer VerticalScrollBarVisibility='Auto' Padding='0,0,4,0'>
+                <StackPanel Margin='4,12,4,4'>
+                    <TextBlock x:Name='TxtWpHeader' Text='' Foreground='#334155' FontSize='13.5' FontWeight='Bold' Margin='2,0,0,8'/>
+                    <Border x:Name='BdWpCard' Background='#FFFFFF' BorderBrush='#DCE4EE' BorderThickness='1' CornerRadius='12' Padding='16' Margin='0,0,0,18'>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width='236'/>
+                                <ColumnDefinition Width='*'/>
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.Column='0' Width='218' Height='123' CornerRadius='8' Background='#0F172A' BorderBrush='#CBD5E1' BorderThickness='1' ClipToBounds='True' HorizontalAlignment='Left'>
+                                <Image x:Name='ImgPreview' Stretch='UniformToFill'/>
+                            </Border>
+                            <StackPanel Grid.Column='1' VerticalAlignment='Center'>
+                                <TextBlock Text='" + E(t.WpDesc) + @"' TextWrapping='Wrap' FontSize='12' Foreground='#64748B' Margin='0,0,0,10'/>
+                                <ComboBox x:Name='CmbWallpapers' Height='34' FontSize='13' VerticalContentAlignment='Center' Margin='0,0,0,12'>
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text='{Binding}'/>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                                <StackPanel Orientation='Horizontal'>
+                                    <Button x:Name='BtnApplyWp' Content='" + E(t.BtnApplyWp) + @"' MinWidth='135' Padding='16,0' Margin='0,0,10,0'/>
+                                    <Button x:Name='BtnOpenWpDir' Content='" + E(t.BtnOpenWpDir) + @"' MinWidth='125' Padding='14,0'/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <TextBlock x:Name='TxtDwmHeader' Text='" + E(BundleWallpapers ? t.DwmHeaderFull : t.DwmHeaderNoWp) + @"' Foreground='#334155' FontSize='13.5' FontWeight='Bold' Margin='2,0,0,8'/>
+                    <Border Background='#FFFFFF' BorderBrush='#DCE4EE' BorderThickness='1' CornerRadius='12' Padding='18,16'>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width='*'/>
+                                <ColumnDefinition Width='Auto'/>
+                                <ColumnDefinition Width='Auto'/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column='0' VerticalAlignment='Center'>
+                                <TextBlock x:Name='TxtGlassState' Text='" + E(t.DwmStateChecking) + @"' FontSize='14.5' FontWeight='Bold' Foreground='#0F172A'/>
+                                <TextBlock Text='" + E(t.DwmDesc) + @"' TextWrapping='Wrap' FontSize='11.5' Foreground='#64748B' Margin='0,5,14,0'/>
+                            </StackPanel>
+                            <Button x:Name='BtnToggleGlass' Grid.Column='1' Content='" + E(t.BtnEnableGlass) + @"' MinWidth='126' Padding='16,0' Height='38' Margin='0,0,10,0'/>
+                            <Button x:Name='BtnOpenDwmGui' Grid.Column='2' Content='" + E(t.BtnOpenDwmGui) + @"' Height='38' Padding='14,0'/>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+
+        <!-- TAB 3: Auto-Start, Localized Language, Online Updater, Cross-PC Environment Deploy -->
+        <TabItem Header='" + E((t.Tab3Header ?? "").Trim()) + @"'>
+            <ScrollViewer VerticalScrollBarVisibility='Auto' Padding='0,0,4,0'>
+                <StackPanel Margin='4,8,4,4'>
+
+                    <TextBlock Text='" + E(t.Sec1Title) + @"' Foreground='#334155' FontSize='13' FontWeight='Bold' Margin='2,0,0,5'/>
+                    <Border Background='#FFFFFF' BorderBrush='#DCE4EE' BorderThickness='1' CornerRadius='10' Padding='14,10' Margin='0,0,0,10'>
+                        <StackPanel Grid.IsSharedSizeScope='True'>
+                            <!-- Auto-start line -->
+                            <Grid Margin='0,0,0,8'>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width='Auto' MinWidth='96' SharedSizeGroup='Sec1Lbl'/>
+                                    <ColumnDefinition Width='*'/>
+                                    <ColumnDefinition Width='Auto'/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text='" + E(t.LblAutoStart) + @"' VerticalAlignment='Center' FontSize='12.3' FontWeight='Bold' Foreground='#1E293B' Margin='0,0,10,0'/>
+                                <StackPanel Grid.Column='1' Orientation='Horizontal' VerticalAlignment='Center'>
+                                    <CheckBox x:Name='ChkAutoRb' Content='" + E(t.ChkAutoRb) + @"' FontSize='12.2' FontWeight='SemiBold' Margin='0,0,15,0' VerticalContentAlignment='Center'/>
+                                    <CheckBox x:Name='ChkAutoOs' Content='" + E(t.ChkAutoOs) + @"' FontSize='12.2' FontWeight='SemiBold' Margin='0,0,15,0' VerticalContentAlignment='Center'/>
+                                    <CheckBox x:Name='ChkAutoDwm' Content='" + E(t.ChkAutoDwm) + @"' FontSize='12.2' FontWeight='SemiBold' VerticalContentAlignment='Center'/>
+                                </StackPanel>
+                                <StackPanel Grid.Column='2' Orientation='Horizontal'>
+                                    <Button x:Name='BtnSaveAuto' Content='" + E(t.BtnSaveAuto) + @"' Height='29' Padding='13,0' Margin='0,0,6,0'/>
+                                    <Button x:Name='BtnAutoOffAll' Content='" + E(t.BtnAutoOffAll) + @"' Height='29' Padding='11,0'/>
+                                </StackPanel>
+                            </Grid>
+
+                            <Separator Background='#E2E8F0' Margin='0,0,0,8'/>
+
+                            <!-- Unified UI & 3-Plugin Localization line -->
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width='Auto' MinWidth='96' SharedSizeGroup='Sec1Lbl'/>
+                                    <ColumnDefinition Width='220'/>
+                                    <ColumnDefinition Width='*'/>
+                                    <ColumnDefinition Width='Auto'/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text='" + E(t.LblLocalLang) + @"' VerticalAlignment='Center' FontSize='12.3' FontWeight='Bold' Foreground='#1E293B' Margin='0,0,10,0'/>
+                                <ComboBox x:Name='CmbPluginLang' Grid.Column='1' Height='29' VerticalContentAlignment='Center' FontSize='12.2'/>
+                                <TextBlock x:Name='TxtLangState' Grid.Column='2' Text='" + E(t.VerChecking) + @"' VerticalAlignment='Center' FontSize='12' Foreground='#0F5132' Margin='12,0,10,0' TextTrimming='CharacterEllipsis'/>
+                                <Button x:Name='BtnApplyLang' Grid.Column='3' Content='" + E(t.BtnApplyLocalLang) + @"' Height='29' Padding='14,0'/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 2. Plugin Versions & Selective Online Updater -->
+                    <TextBlock Text='" + E(t.Sec2Title) + @"' Foreground='#334155' FontSize='13' FontWeight='Bold' Margin='2,0,0,5'/>
+                    <Border Background='#FFFFFF' BorderBrush='#DCE4EE' BorderThickness='1' CornerRadius='10' Padding='14,10' Margin='0,0,0,10'>
+                        <StackPanel>
+                            <Grid Margin='0,0,0,5'>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width='230'/>
+                                    <ColumnDefinition Width='125'/>
+                                    <ColumnDefinition Width='135'/>
+                                    <ColumnDefinition Width='*'/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text='" + E(t.ColComponent) + @"' FontSize='11.5' Foreground='#64748B' FontWeight='SemiBold'/>
+                                <TextBlock Grid.Column='1' Text='" + E(t.ColInstalledVer) + @"' FontSize='11.5' Foreground='#64748B' FontWeight='SemiBold'/>
+                                <TextBlock Grid.Column='2' Text='" + E(t.ColLatestVer) + @"' FontSize='11.5' Foreground='#64748B' FontWeight='SemiBold'/>
+                                <TextBlock Grid.Column='3' Text='" + E(t.ColStatusNote) + @"' FontSize='11.5' Foreground='#64748B' FontWeight='SemiBold'/>
+                            </Grid>
+                            <Separator Background='#E2E8F0' Margin='0,0,0,7'/>
+
+                            <Grid Margin='0,0,0,7'>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width='230'/>
+                                    <ColumnDefinition Width='125'/>
+                                    <ColumnDefinition Width='135'/>
+                                    <ColumnDefinition Width='*'/>
+                                </Grid.ColumnDefinitions>
+                                <CheckBox x:Name='ChkUpdRb' Content='" + E(t.ChkUpdRb) + @"' FontSize='12.2' FontWeight='SemiBold' VerticalContentAlignment='Center'/>
+                                <TextBlock x:Name='TxtVerRbCur' Grid.Column='1' Text='" + E(t.VerChecking) + @"' FontSize='12.2' Foreground='#0F172A' VerticalAlignment='Center'/>
+                                <TextBlock x:Name='TxtVerRbNew' Grid.Column='2' Text='" + E(t.VerUnchecked) + @"' FontSize='12.2' Foreground='#64748B' VerticalAlignment='Center'/>
+                                <TextBlock x:Name='TxtVerRbNote' Grid.Column='3' Text='dremin/RetroBar' FontSize='11.5' Foreground='#64748B' VerticalAlignment='Center' TextTrimming='CharacterEllipsis'/>
+                            </Grid>
+
+                            <Grid Margin='0,0,0,7'>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width='230'/>
+                                    <ColumnDefinition Width='125'/>
+                                    <ColumnDefinition Width='135'/>
+                                    <ColumnDefinition Width='*'/>
+                                </Grid.ColumnDefinitions>
+                                <CheckBox x:Name='ChkUpdOs' Content='" + E(t.ChkUpdOs) + @"' FontSize='12.2' FontWeight='SemiBold' VerticalContentAlignment='Center'/>
+                                <TextBlock x:Name='TxtVerOsCur' Grid.Column='1' Text='" + E(t.VerChecking) + @"' FontSize='12.2' Foreground='#0F172A' VerticalAlignment='Center'/>
+                                <TextBlock x:Name='TxtVerOsNew' Grid.Column='2' Text='" + E(t.VerUnchecked) + @"' FontSize='12.2' Foreground='#64748B' VerticalAlignment='Center'/>
+                                <TextBlock x:Name='TxtVerOsNote' Grid.Column='3' Text='Open-Shell/Open-Shell-Menu' FontSize='11.5' Foreground='#64748B' VerticalAlignment='Center' TextTrimming='CharacterEllipsis'/>
+                            </Grid>
+
+                            <Grid Margin='0,0,0,9'>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width='230'/>
+                                    <ColumnDefinition Width='125'/>
+                                    <ColumnDefinition Width='135'/>
+                                    <ColumnDefinition Width='*'/>
+                                </Grid.ColumnDefinitions>
+                                <CheckBox x:Name='ChkUpdDwm' Content='" + E(t.ChkUpdDwm) + @"' FontSize='12.2' FontWeight='SemiBold' VerticalContentAlignment='Center'/>
+                                <TextBlock x:Name='TxtVerDwmCur' Grid.Column='1' Text='" + E(t.VerChecking) + @"' FontSize='12.2' Foreground='#0F172A' VerticalAlignment='Center'/>
+                                <TextBlock x:Name='TxtVerDwmNew' Grid.Column='2' Text='" + E(t.VerUnchecked) + @"' FontSize='12.2' Foreground='#64748B' VerticalAlignment='Center'/>
+                                <TextBlock x:Name='TxtVerDwmNote' Grid.Column='3' Text='Maplespe/DWMBlurGlass' FontSize='11.5' Foreground='#64748B' VerticalAlignment='Center' TextTrimming='CharacterEllipsis'/>
+                            </Grid>
+
+                            <StackPanel Orientation='Horizontal'>
+                                <Button x:Name='BtnCheckUpdates' Content='" + E(t.BtnCheckUpdates) + @"' Height='31' Padding='14,0' Margin='0,0,10,0'/>
+                                <Button x:Name='BtnRunUpdates' Content='" + E(t.BtnRunUpdates) + @"' Height='31' Padding='15,0'/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 3. Cross-Win10/11 Environment Detection & One-Click Deployment -->
+                    <TextBlock Text='" + E(t.Sec3Title) + @"' Foreground='#334155' FontSize='13' FontWeight='Bold' Margin='2,0,0,5'/>
+                    <Border Background='#FFFFFF' BorderBrush='#DCE4EE' BorderThickness='1' CornerRadius='10' Padding='14,11'>
+                        <StackPanel>
+                            <UniformGrid Columns='4' Margin='0,0,0,9'>
+                                <Border x:Name='BadgeDn10' Background='#F8FAFC' BorderBrush='#E2E8F0' BorderThickness='1' CornerRadius='8' Padding='10,7' Margin='0,0,6,0'>
+                                    <StackPanel>
+                                        <TextBlock Text='" + E(t.BadgeDn10Title) + @"' FontSize='11' Foreground='#64748B' TextTrimming='CharacterEllipsis'/>
+                                        <TextBlock x:Name='TxtEnvDn10' Text='" + E(t.VerChecking) + @"' FontSize='12.3' FontWeight='Bold' Foreground='#0F172A' Margin='0,2,0,0' TextTrimming='CharacterEllipsis'/>
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name='BadgeDn9' Background='#F8FAFC' BorderBrush='#E2E8F0' BorderThickness='1' CornerRadius='8' Padding='10,7' Margin='3,0,3,0'>
+                                    <StackPanel>
+                                        <TextBlock Text='" + E(t.BadgeDn9Title) + @"' FontSize='11' Foreground='#64748B' TextTrimming='CharacterEllipsis'/>
+                                        <TextBlock x:Name='TxtEnvDn9' Text='" + E(t.VerChecking) + @"' FontSize='12.3' FontWeight='Bold' Foreground='#0F172A' Margin='0,2,0,0' TextTrimming='CharacterEllipsis'/>
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name='BadgeCore' Background='#F8FAFC' BorderBrush='#E2E8F0' BorderThickness='1' CornerRadius='8' Padding='10,7' Margin='3,0,3,0'>
+                                    <StackPanel>
+                                        <TextBlock Text='" + E(t.BadgeCoreTitle) + @"' FontSize='11' Foreground='#64748B' TextTrimming='CharacterEllipsis'/>
+                                        <TextBlock x:Name='TxtEnvCore' Text='" + E(t.VerChecking) + @"' FontSize='12.3' FontWeight='Bold' Foreground='#0F172A' Margin='0,2,0,0' TextTrimming='CharacterEllipsis'/>
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name='BadgeSym' Background='#F8FAFC' BorderBrush='#E2E8F0' BorderThickness='1' CornerRadius='8' Padding='10,7' Margin='6,0,0,0'>
+                                    <StackPanel>
+                                        <TextBlock Text='" + E(t.BadgeSymTitle) + @"' FontSize='11' Foreground='#64748B' TextTrimming='CharacterEllipsis'/>
+                                        <TextBlock x:Name='TxtEnvSym' Text='" + E(t.VerChecking) + @"' FontSize='12.3' FontWeight='Bold' Foreground='#0F172A' Margin='0,2,0,0' TextTrimming='CharacterEllipsis'/>
+                                    </StackPanel>
+                                </Border>
+                            </UniformGrid>
+
+                            <CheckBox x:Name='ChkSysOpt' IsChecked='True' FontSize='12' Foreground='#334155' FontWeight='SemiBold' VerticalContentAlignment='Center'
+                                      Content='" + E(t.ChkSysOpt) + @"'/>
+                            <TextBlock x:Name='TxtOsArchInfo' Text='" + E(t.OsArchDesc) + @"'
+                                       FontSize='11' Foreground='#64748B' Margin='20,3,4,9' TextWrapping='Wrap'/>
+
+                            <StackPanel Orientation='Horizontal' HorizontalAlignment='Right'>
+                                <Button x:Name='BtnSyncSym' Content='" + E(t.BtnSyncSym) + @"' Height='32' Padding='12,0' Margin='0,0,8,0' ToolTip='" + E(t.BtnSyncSymTip) + @"'/>
+                                <Button x:Name='BtnDeployLocal' Content='" + E(t.BtnDeployLocal) + @"' Height='32' Padding='13,0' Margin='0,0,8,0'/>
+                                <Button x:Name='BtnDeployLatest' Content='" + E(t.BtnDeployLatest) + @"' Height='32' Padding='14,0'/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+
+        <!-- TAB 4: About Project, Open-Source Plugin Origins & App Self-Updater -->
+        <TabItem Header='" + E((t.Tab4Header ?? "").Trim()) + @"'>
+            <ScrollViewer VerticalScrollBarVisibility='Auto' Padding='0,0,4,0'>
+                <StackPanel Margin='4,10,4,6'>
+
+                    <!-- 1. Project GitHub Releases & App Auto-Updater -->
+                    <TextBlock Text='" + E(t.AboutProjSecTitle) + @"' Foreground='#334155' FontSize='13' FontWeight='Bold' Margin='2,0,0,6'/>
+                    <Border Background='#FFFFFF' BorderBrush='#DCE4EE' BorderThickness='1' CornerRadius='10' Padding='16,13' Margin='0,0,0,12'>
+                        <StackPanel>
+                            <TextBlock Text='" + E(t.AppTitle) + @"' FontSize='15' FontWeight='Bold' Foreground='#0F172A'/>
+                            <TextBlock Text='" + E(string.Format(t.AboutMetaFmt, BundleWallpapers ? t.AboutEditionFull : t.AboutEditionLite)) + @"' FontSize='12' FontWeight='SemiBold' Foreground='#0F6CBD' Margin='0,3,0,5'/>
+                            <TextBlock Text='" + E(t.AboutProjDesc) + @"' FontSize='12' Foreground='#475569' TextWrapping='Wrap' Margin='0,0,0,8'/>
+
+                            <Border Background='#F8FAFC' BorderBrush='#E2E8F0' BorderThickness='1' CornerRadius='8' Padding='11,8' Margin='0,0,0,10'>
+                                <StackPanel>
+                                    <StackPanel Orientation='Horizontal' Margin='0,0,0,4'>
+                                        <TextBlock Text='" + E(t.AboutLblReleases) + @"' FontSize='12' FontWeight='SemiBold' Foreground='#334155' Margin='0,0,6,0'/>
+                                        <TextBlock Text='" + E(ProjectReleasesUrl) + @"' FontSize='12' Foreground='#0F6CBD' FontWeight='SemiBold' TextTrimming='CharacterEllipsis'/>
+                                    </StackPanel>
+                                    <TextBlock x:Name='TxtSelfUpdateState' Text='" + E(t.AboutSelfStateIdle) + @"' FontSize='12' Foreground='#334155' TextWrapping='Wrap'/>
+                                </StackPanel>
+                            </Border>
+
+                            <StackPanel Orientation='Horizontal'>
+                                <Button x:Name='BtnOpenProjRepo' Content='" + E(t.BtnOpenProjRepo) + @"' Height='31' Padding='13,0' Margin='0,0,8,0' ToolTip='" + E(ProjectRepoUrl) + @"'/>
+                                <Button x:Name='BtnOpenProjReleases' Content='" + E(t.BtnOpenProjReleases) + @"' Height='31' Padding='13,0' Margin='0,0,8,0' ToolTip='" + E(ProjectReleasesUrl) + @"'/>
+                                <Button x:Name='BtnCheckSelfUpdate' Content='" + E(t.BtnCheckSelfUpdate) + @"' Height='31' Padding='14,0' Margin='0,0,8,0'/>
+                                <Button x:Name='BtnRunSelfUpdate' Content='" + E(t.BtnRunSelfUpdate) + @"' Height='31' Padding='15,0' IsEnabled='False'/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 2. Three Bundled Open-Source Plugins: Origin, License & GitHub Repositories -->
+                    <TextBlock Text='" + E(t.AboutPluginsSecTitle) + @"' Foreground='#334155' FontSize='13' FontWeight='Bold' Margin='2,0,0,6'/>
+                    <Border Background='#FFFFFF' BorderBrush='#DCE4EE' BorderThickness='1' CornerRadius='10' Padding='16,12'>
+                        <StackPanel>
+                            <!-- Plugin 1: RetroBar -->
+                            <Grid Margin='0,0,0,9'>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width='*'/>
+                                    <ColumnDefinition Width='Auto'/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column='0' Margin='0,0,12,0'>
+                                    <StackPanel Orientation='Horizontal'>
+                                        <TextBlock Text='RetroBar' FontSize='13.5' FontWeight='Bold' Foreground='#0F172A' Margin='0,0,10,0'/>
+                                        <TextBlock Text='" + E(t.AboutRbMeta) + @"' FontSize='11.5' Foreground='#0F6CBD' FontWeight='SemiBold' VerticalAlignment='Center'/>
+                                    </StackPanel>
+                                    <TextBlock Text='" + E(t.AboutRbDesc) + @"' FontSize='11.8' Foreground='#475569' TextWrapping='Wrap' Margin='0,2,0,2'/>
+                                    <TextBlock Text='" + E(RetroBarRepoUrl) + @"' FontSize='11.2' Foreground='#64748B'/>
+                                </StackPanel>
+                                <Button x:Name='BtnVisitRb' Grid.Column='1' Content='" + E(t.BtnVisitRepo) + @"' Height='30' Padding='13,0' VerticalAlignment='Center' ToolTip='" + E(RetroBarRepoUrl) + @"'/>
+                            </Grid>
+
+                            <Separator Background='#E2E8F0' Margin='0,0,0,9'/>
+
+                            <!-- Plugin 2: Open-Shell -->
+                            <Grid Margin='0,0,0,9'>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width='*'/>
+                                    <ColumnDefinition Width='Auto'/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column='0' Margin='0,0,12,0'>
+                                    <StackPanel Orientation='Horizontal'>
+                                        <TextBlock Text='Open-Shell (Open-Shell-Menu)' FontSize='13.5' FontWeight='Bold' Foreground='#0F172A' Margin='0,0,10,0'/>
+                                        <TextBlock Text='" + E(t.AboutOsMeta) + @"' FontSize='11.5' Foreground='#0F6CBD' FontWeight='SemiBold' VerticalAlignment='Center'/>
+                                    </StackPanel>
+                                    <TextBlock Text='" + E(t.AboutOsDesc) + @"' FontSize='11.8' Foreground='#475569' TextWrapping='Wrap' Margin='0,2,0,2'/>
+                                    <TextBlock Text='" + E(OpenShellRepoUrl) + @"' FontSize='11.2' Foreground='#64748B'/>
+                                </StackPanel>
+                                <Button x:Name='BtnVisitOs' Grid.Column='1' Content='" + E(t.BtnVisitRepo) + @"' Height='30' Padding='13,0' VerticalAlignment='Center' ToolTip='" + E(OpenShellRepoUrl) + @"'/>
+                            </Grid>
+
+                            <Separator Background='#E2E8F0' Margin='0,0,0,9'/>
+
+                            <!-- Plugin 3: DWMBlurGlass -->
+                            <Grid Margin='0,0,0,10'>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width='*'/>
+                                    <ColumnDefinition Width='Auto'/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column='0' Margin='0,0,12,0'>
+                                    <StackPanel Orientation='Horizontal'>
+                                        <TextBlock Text='DWMBlurGlass' FontSize='13.5' FontWeight='Bold' Foreground='#0F172A' Margin='0,0,10,0'/>
+                                        <TextBlock Text='" + E(t.AboutDwmMeta) + @"' FontSize='11.5' Foreground='#0F6CBD' FontWeight='SemiBold' VerticalAlignment='Center'/>
+                                    </StackPanel>
+                                    <TextBlock Text='" + E(t.AboutDwmDesc) + @"' FontSize='11.8' Foreground='#475569' TextWrapping='Wrap' Margin='0,2,0,2'/>
+                                    <TextBlock Text='" + E(DwmBlurGlassRepoUrl) + @"' FontSize='11.2' Foreground='#64748B'/>
+                                </StackPanel>
+                                <Button x:Name='BtnVisitDwm' Grid.Column='1' Content='" + E(t.BtnVisitRepo) + @"' Height='30' Padding='13,0' VerticalAlignment='Center' ToolTip='" + E(DwmBlurGlassRepoUrl) + @"'/>
+                            </Grid>
+
+                            <Border Background='#F8FAFC' BorderBrush='#E2E8F0' BorderThickness='1' CornerRadius='7' Padding='10,7'>
+                                <TextBlock Text='" + E(t.AboutLicenseNote) + @"' FontSize='11.2' Foreground='#64748B' TextWrapping='Wrap'/>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                </StackPanel>
+            </ScrollViewer>
+        </TabItem>
+    </TabControl>
+
+    <!-- Footer (No software version numbers displayed; Author KKpoler preserved) -->
+    <Border Grid.Row='2' Background='#E2E8F0' BorderBrush='#CBD5E1' BorderThickness='0,1,0,0' Padding='18,9'>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width='*'/>
+                <ColumnDefinition Width='Auto'/>
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name='TxtStatus' Text='" + E(overrideStatusMsg ?? t.StatusReady) + @"' Foreground='#0F5132' FontSize='12' VerticalAlignment='Center' TextTrimming='CharacterEllipsis' Margin='0,0,14,0'/>
+            <TextBlock Text='" + E(t.AuthorCredit) + @"' Foreground='#334155' FontSize='12' FontWeight='SemiBold' VerticalAlignment='Center' Grid.Column='1'/>
+        </Grid>
+    </Border>
+</Grid>";
+
+            Grid rootGrid;
+            using (var sr = new StringReader(contentXaml))
+            using (var xr = XmlReader.Create(sr))
+            {
+                rootGrid = (Grid)XamlReader.Load(xr);
+            }
+            window.Content = rootGrid;
+
+            var styleAction    = (Style)window.FindResource("ActionBtn");
+            var styleSecondary = (Style)window.FindResource("SecondaryBtn");
+            var cardStyle      = (Style)window.FindResource("ThemeCardBtn");
+
+            var mainTabs        = (TabControl)rootGrid.FindName("MainTabs");
+            if (mainTabs != null && selectedTabIndex >= 0 && selectedTabIndex < mainTabs.Items.Count)
+                mainTabs.SelectedIndex = selectedTabIndex;
+
+            var txtStatus       = (TextBlock)rootGrid.FindName("TxtStatus");
+            var glassDot        = (Ellipse)rootGrid.FindName("GlassDot");
+            var glassBadgeText  = (TextBlock)rootGrid.FindName("GlassBadgeText");
+            var txtGlassState   = (TextBlock)rootGrid.FindName("TxtGlassState");
+            var btnToggleGlass  = (Button)rootGrid.FindName("BtnToggleGlass");
+            var btnOpenDwmGui   = (Button)rootGrid.FindName("BtnOpenDwmGui");
+
+            var cmbBtnStyle     = (ComboBox)rootGrid.FindName("CmbBtnStyle");
+            var cmbScale        = (ComboBox)rootGrid.FindName("CmbScale");
+            var chkMultiMon     = (CheckBox)rootGrid.FindName("ChkMultiMon");
+            var btnWin11Top     = (Button)rootGrid.FindName("BtnWin11Top");
+            var themesGrid      = (System.Windows.Controls.Primitives.UniformGrid)rootGrid.FindName("ThemesGrid");
+
+            var cmbWallpapers   = (ComboBox)rootGrid.FindName("CmbWallpapers");
+            var imgPreview      = (Image)rootGrid.FindName("ImgPreview");
+            var btnApplyWp      = (Button)rootGrid.FindName("BtnApplyWp");
+            var btnOpenWpDir    = (Button)rootGrid.FindName("BtnOpenWpDir");
+
+            var chkAutoRb       = (CheckBox)rootGrid.FindName("ChkAutoRb");
+            var chkAutoOs       = (CheckBox)rootGrid.FindName("ChkAutoOs");
+            var chkAutoDwm      = (CheckBox)rootGrid.FindName("ChkAutoDwm");
+            var btnSaveAuto     = (Button)rootGrid.FindName("BtnSaveAuto");
+            var btnAutoOffAll   = (Button)rootGrid.FindName("BtnAutoOffAll");
+
+            var cmbPluginLang   = (ComboBox)rootGrid.FindName("CmbPluginLang");
+            var txtLangState    = (TextBlock)rootGrid.FindName("TxtLangState");
+            var btnApplyLang    = (Button)rootGrid.FindName("BtnApplyLang");
+
+            var chkUpdRb        = (CheckBox)rootGrid.FindName("ChkUpdRb");
+            var chkUpdOs        = (CheckBox)rootGrid.FindName("ChkUpdOs");
+            var chkUpdDwm       = (CheckBox)rootGrid.FindName("ChkUpdDwm");
+            var txtVerRbCur     = (TextBlock)rootGrid.FindName("TxtVerRbCur");
+            var txtVerOsCur     = (TextBlock)rootGrid.FindName("TxtVerOsCur");
+            var txtVerDwmCur    = (TextBlock)rootGrid.FindName("TxtVerDwmCur");
+            var txtVerRbNew     = (TextBlock)rootGrid.FindName("TxtVerRbNew");
+            var txtVerOsNew     = (TextBlock)rootGrid.FindName("TxtVerOsNew");
+            var txtVerDwmNew    = (TextBlock)rootGrid.FindName("TxtVerDwmNew");
+            var txtVerRbNote    = (TextBlock)rootGrid.FindName("TxtVerRbNote");
+            var txtVerOsNote    = (TextBlock)rootGrid.FindName("TxtVerOsNote");
+            var txtVerDwmNote   = (TextBlock)rootGrid.FindName("TxtVerDwmNote");
+            var btnCheckUpdates = (Button)rootGrid.FindName("BtnCheckUpdates");
+            var btnRunUpdates   = (Button)rootGrid.FindName("BtnRunUpdates");
+
+            var badgeDn10       = (Border)rootGrid.FindName("BadgeDn10");
+            var badgeDn9        = (Border)rootGrid.FindName("BadgeDn9");
+            var badgeCore       = (Border)rootGrid.FindName("BadgeCore");
+            var badgeSym        = (Border)rootGrid.FindName("BadgeSym");
+            var txtEnvDn10      = (TextBlock)rootGrid.FindName("TxtEnvDn10");
+            var txtEnvDn9       = (TextBlock)rootGrid.FindName("TxtEnvDn9");
+            var txtEnvCore      = (TextBlock)rootGrid.FindName("TxtEnvCore");
+            var txtEnvSym       = (TextBlock)rootGrid.FindName("TxtEnvSym");
+            var chkSysOpt       = (CheckBox)rootGrid.FindName("ChkSysOpt");
+            var btnSyncSym      = (Button)rootGrid.FindName("BtnSyncSym");
+            var btnDeployLocal  = (Button)rootGrid.FindName("BtnDeployLocal");
+            var btnDeployLatest = (Button)rootGrid.FindName("BtnDeployLatest");
+
+            // Assign button styles programmatically from Window.Resources
+            btnWin11Top.Style     = styleSecondary;
+            btnApplyWp.Style      = styleAction;
+            btnOpenWpDir.Style    = styleSecondary;
+            btnToggleGlass.Style  = styleAction;
+            btnOpenDwmGui.Style   = styleSecondary;
+            btnSaveAuto.Style     = styleAction;
+            btnAutoOffAll.Style   = styleSecondary;
+            btnApplyLang.Style    = styleAction;
+            btnCheckUpdates.Style = styleSecondary;
+            btnRunUpdates.Style   = styleAction;
+            btnSyncSym.Style      = styleSecondary;
+            btnDeployLocal.Style  = styleSecondary;
+            btnDeployLatest.Style = styleAction;
+
+            var txtSelfUpdateState  = (TextBlock)rootGrid.FindName("TxtSelfUpdateState");
+            var btnOpenProjRepo     = (Button)rootGrid.FindName("BtnOpenProjRepo");
+            var btnOpenProjReleases = (Button)rootGrid.FindName("BtnOpenProjReleases");
+            var btnCheckSelfUpdate  = (Button)rootGrid.FindName("BtnCheckSelfUpdate");
+            var btnRunSelfUpdate    = (Button)rootGrid.FindName("BtnRunSelfUpdate");
+            var btnVisitRb          = (Button)rootGrid.FindName("BtnVisitRb");
+            var btnVisitOs          = (Button)rootGrid.FindName("BtnVisitOs");
+            var btnVisitDwm         = (Button)rootGrid.FindName("BtnVisitDwm");
+
+            btnOpenProjRepo.Style     = styleSecondary;
+            btnOpenProjReleases.Style = styleSecondary;
+            btnCheckSelfUpdate.Style  = styleSecondary;
+            btnRunSelfUpdate.Style    = styleAction;
+            btnVisitRb.Style          = styleSecondary;
+            btnVisitOs.Style          = styleSecondary;
+            btnVisitDwm.Style         = styleSecondary;
+
+            var bc = new BrushConverter();
+            Func<string, Brush> br = hex => (Brush)bc.ConvertFromString(hex);
+
+            // Populate language ComboBox (Auto + 10 selected common languages)
+            string osShortName = L10n.GetLanguageNativeShortName(L10n.GetOsCulture().Name);
+            cmbPluginLang.Items.Add(new ComboBoxItem
+            {
+                Content = string.Format(t.LangAutoOptionFmt, osShortName),
+                Tag = "Auto"
+            });
+            foreach (var opt in L10n.SupportedLanguages)
+            {
+                cmbPluginLang.Items.Add(new ComboBoxItem
+                {
+                    Content = opt.NativeLabel,
+                    Tag = opt.Code
+                });
+            }
+
+            var presetList = GetPresetList(t);
+
+            bool suppressLiveTaskbarReload = true;
+
+            string initBtnStyle = GetSavedButtonStyle();
+            foreach (ComboBoxItem ci in cmbBtnStyle.Items)
+            {
+                if (ci.Tag != null && ci.Tag.ToString() == initBtnStyle) { ci.IsSelected = true; break; }
+            }
+
+            string initScaleTag = GetSavedScaleTag();
+            foreach (ComboBoxItem ci in cmbScale.Items)
+            {
+                if (ci.Tag != null && string.Equals(ci.Tag.ToString(), initScaleTag, StringComparison.OrdinalIgnoreCase))
+                { ci.IsSelected = true; break; }
+            }
+
+            chkMultiMon.IsChecked = GetSavedMultiMon();
+
+            string initLangPref = GetSavedLangPref();
+            bool matchedLangItem = false;
+            foreach (ComboBoxItem ci in cmbPluginLang.Items)
+            {
+                if (ci.Tag != null && string.Equals(ci.Tag.ToString(), initLangPref, StringComparison.OrdinalIgnoreCase))
+                {
+                    ci.IsSelected = true;
+                    matchedLangItem = true;
+                    break;
+                }
+            }
+            if (!matchedLangItem && cmbPluginLang.Items.Count > 0)
+                cmbPluginLang.SelectedIndex = 0;
+
+            Func<string> getSelectedBtnStyle = () =>
+            {
+                var item = cmbBtnStyle.SelectedItem as ComboBoxItem;
+                return (item != null && item.Tag != null) ? item.Tag.ToString() : "IconOnly";
+            };
+
+            Func<string> getSelectedScaleTag = () =>
+            {
+                var item = cmbScale.SelectedItem as ComboBoxItem;
+                return (item != null && item.Tag != null) ? item.Tag.ToString() : "1.2";
+            };
+
+            Action liveUpdateRunningTaskbar = () =>
+            {
+                string st = getSelectedBtnStyle();
+                string scTag = getSelectedScaleTag();
+                bool mm = chkMultiMon.IsChecked == true;
+                SaveButtonStyle(st);
+                SaveScaleTag(scTag);
+                SaveMultiMon(mm);
+
+                if (suppressLiveTaskbarReload) return;
+
+                string lastKey = GetSavedLastPresetKey();
+                ThemePreset activeCfg = presetList.FirstOrDefault(x => x.Key == lastKey) ?? presetList[0];
+                double sc = ParseScaleTag(scTag);
+
+                if (Process.GetProcessesByName("RetroBar").Length > 0)
+                {
+                    txtStatus.Text = ApplyPreset(activeCfg, sc, st, mm, false);
+                }
+                else
+                {
+                    WriteRetroBarSettings(activeCfg, sc, st, mm);
+                    string styleName = st == "IconOnly" ? t.StyleShortIconOnly : (st == "CompactText" ? t.StyleShortCompact : t.StyleShortClassic);
+                    txtStatus.Text = string.Format(t.StatusSavedTaskbarFmt, styleName, (int)Math.Round(sc * 100));
+                }
+            };
+
+            cmbBtnStyle.SelectionChanged += (s, e) => liveUpdateRunningTaskbar();
+            cmbScale.SelectionChanged += (s, e) => liveUpdateRunningTaskbar();
+            chkMultiMon.Click += (s, e) => liveUpdateRunningTaskbar();
+
+            suppressLiveTaskbarReload = false;
+
+            // Populate 15 Classic Theme Cards
+            for (int i = 0; i < presetList.Count; i++)
+            {
+                var p = presetList[i];
+                string subFormatted = FormatCardSubtitle(p.Subtitle);
+                var btn = new Button
+                {
+                    Style = cardStyle,
+                    Tag = p,
+                    ToolTip = p.DisplayName + "\n" + subFormatted,
+                    Margin = (i % 2 == 0) ? new Thickness(0, 0, 5, 8) : new Thickness(5, 0, 0, 8)
+                };
+
+                var g = new Grid();
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(42) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+                var iconEl = BuildOsIcon(p.IconKind);
+                Grid.SetColumn(iconEl, 0);
+                g.Children.Add(iconEl);
+
+                var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+                sp.Children.Add(new TextBlock
+                {
+                    Text = p.DisplayName,
+                    FontWeight = FontWeights.Bold,
+                    FontSize = 12.8,
+                    Foreground = br("#0F172A"),
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+                sp.Children.Add(new TextBlock
+                {
+                    Text = subFormatted,
+                    FontSize = 11,
+                    Foreground = br("#64748B"),
+                    Margin = new Thickness(0, 2, 0, 0),
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                });
+                Grid.SetColumn(sp, 1);
+                g.Children.Add(sp);
+
+                btn.Content = g;
+                themesGrid.Children.Add(btn);
+            }
+
+            // Restore Native Windows 10/11 Desktop
+            btnWin11Top.Click += (s, e) =>
+            {
+                GracefulStopRetroBar(true);
+                if (File.Exists(OpenShellExe))
+                {
+                    try
+                    {
+                        var p = Process.Start(new ProcessStartInfo { FileName = OpenShellExe, Arguments = "-exit", UseShellExecute = true });
+                        if (p != null) p.WaitForExit(2000);
+                    }
+                    catch { }
+                }
+                foreach (var p in Process.GetProcessesByName("StartMenu")) { try { p.Kill(); } catch { } }
+                EnsureNativeWindowsTaskbarVisible();
+                string ts = DateTime.Now.ToString("HH:mm:ss");
+                if (BundleWallpapers)
+                {
+                    RestoreNativeSystemWallpaper();
+                    txtStatus.Text = string.Format(t.StatusRestoredNativeFullFmt, ts);
+                }
+                else
+                {
+                    txtStatus.Text = string.Format(t.StatusRestoredNativeNoWpFmt, ts);
+                }
+            };
+
+            Action<Border, TextBlock, bool, string> setEnvBadge = (bd, tb, ok, label) =>
+            {
+                tb.Text = label;
+                tb.ToolTip = label;
+                tb.Foreground = ok ? br("#15803D") : br("#D97706");
+                bd.Background = ok ? br("#F0FDF4") : br("#FFFBEB");
+                bd.BorderBrush = ok ? br("#BBF7D0") : br("#FDE68A");
+            };
+
+            Action refreshAllStates = () =>
+            {
+                bool isOn = IsDwmGlassRunning();
+                glassBadgeText.Text = isOn ? t.GlassBadgeOn : t.GlassBadgeOff;
+                glassDot.Fill = isOn ? Brushes.LimeGreen : Brushes.LightGray;
+                txtGlassState.Text = isOn ? t.DwmStateOn : t.DwmStateOff;
+                btnToggleGlass.Content = isOn ? t.BtnDisableGlass : t.BtnEnableGlass;
+                btnToggleGlass.Background = isOn ? br("#DC2626") : br("#0F6CBD");
+
+                chkAutoRb.IsChecked = IsRetroBarAutoStart();
+                chkAutoOs.IsChecked = IsOpenShellAutoStart();
+                chkAutoDwm.IsChecked = IsDwmAutoStart();
+
+                string curPref = GetSavedLangPref();
+                string targetLabel;
+                bool anyFb;
+                bool langSynced = IsPluginLocalizationActive(curPref, out targetLabel, out anyFb);
+                if (langSynced)
+                {
+                    txtLangState.Text = string.Format(anyFb ? t.LangStateFallbackFmt : t.LangStateReadyFmt, targetLabel);
+                    txtLangState.Foreground = br("#15803D");
+                }
+                else
+                {
+                    txtLangState.Text = string.Format(t.LangStatePendingFmt, targetLabel);
+                    txtLangState.Foreground = br("#D97706");
+                }
+                txtLangState.ToolTip = txtLangState.Text;
+
+                txtVerRbCur.Text = GetCleanExeVersion(RetroBarExe, t);
+                txtVerOsCur.Text = GetCleanExeVersion(OpenShellExe, t);
+                txtVerDwmCur.Text = GetCleanExeVersion(DwmGuiExe, t);
+
+                string dn10 = GetDotNetDesktopVersion(10);
+                string dn9 = GetDotNetDesktopVersion(9);
+                bool coreOk = File.Exists(RetroBarExe) && File.Exists(OpenShellExe) && File.Exists(DwmHostExe);
+                bool symOk = AreCurrentOsDwmSymbolsReady();
+
+                setEnvBadge(badgeDn10, txtEnvDn10, dn10 != null, dn10 != null ? string.Format(t.EnvReadyVerFmt, dn10) : t.VerNotInstalled);
+                setEnvBadge(badgeDn9,  txtEnvDn9,  dn9 != null,  dn9 != null  ? string.Format(t.EnvReadyVerFmt, dn9)  : t.VerNotInstalled);
+                setEnvBadge(badgeCore, txtEnvCore, coreOk,       coreOk       ? t.EnvCoreReady : t.EnvCorePending);
+                setEnvBadge(badgeSym,  txtEnvSym,  symOk,        symOk        ? t.EnvSymReady  : t.EnvSymPending);
+            };
+
+            // Wallpapers Tab
+            var wpMap = new Dictionary<string, string>();
+            if (Directory.Exists(WallpapersDir))
+            {
+                var exts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".bmp" };
+                var files = Directory.GetFiles(WallpapersDir, "*.*", SearchOption.AllDirectories)
+                                     .Where(f => exts.Contains(System.IO.Path.GetExtension(f)))
+                                     .OrderBy(f => f);
+                foreach (var f in files)
+                {
+                    string parent = new DirectoryInfo(System.IO.Path.GetDirectoryName(f)).Name;
+                    string baseName = System.IO.Path.GetFileNameWithoutExtension(f);
+                    string friendly = baseName.Replace('_', ' ');
+                    if (baseName.Equals("Linux_CLI_Black_White_2K", StringComparison.OrdinalIgnoreCase))
+                        friendly = t.WpCliBlackWhite;
+                    else if (baseName.Equals("Linux_CLI_Ubuntu_Aubergine_2K", StringComparison.OrdinalIgnoreCase))
+                        friendly = t.WpCliUbuntu;
+                    string label = parent + " / " + friendly;
+                    wpMap[label] = f;
+                    cmbWallpapers.Items.Add(label);
+                }
+            }
+
+            var bdWpCard    = (Border)rootGrid.FindName("BdWpCard");
+            var txtWpHeader = (TextBlock)rootGrid.FindName("TxtWpHeader");
+
+            if (!BundleWallpapers)
+            {
+                if (txtWpHeader != null) txtWpHeader.Visibility = Visibility.Collapsed;
+                if (bdWpCard != null) bdWpCard.Visibility = Visibility.Collapsed;
+            }
+            else if (txtWpHeader != null)
+            {
+                txtWpHeader.Text = string.Format(t.WpHeaderFmt, cmbWallpapers.Items.Count);
+            }
+
+            Action updatePreview = () =>
+            {
+                if (cmbWallpapers.SelectedItem == null) return;
+                string path;
+                if (wpMap.TryGetValue(cmbWallpapers.SelectedItem.ToString(), out path) && File.Exists(path))
+                {
+                    try
+                    {
+                        var bi = new BitmapImage();
+                        bi.BeginInit();
+                        bi.CacheOption = BitmapCacheOption.OnLoad;
+                        bi.DecodePixelWidth = 360;
+                        bi.UriSource = new Uri(path);
+                        bi.EndInit();
+                        imgPreview.Source = bi;
+                    }
+                    catch { }
+                }
+            };
+
+            cmbWallpapers.SelectionChanged += (s, e) => updatePreview();
+            if (cmbWallpapers.Items.Count > 0)
+            {
+                int idx = 0;
+                for (int i = 0; i < cmbWallpapers.Items.Count; i++)
+                {
+                    if (cmbWallpapers.Items[i].ToString().IndexOf("Vista Aurora 2K", StringComparison.OrdinalIgnoreCase) >= 0)
+                    { idx = i; break; }
+                }
+                cmbWallpapers.SelectedIndex = idx;
+                updatePreview();
+            }
+
+            btnApplyWp.Click += (s, e) =>
+            {
+                if (cmbWallpapers.SelectedItem == null) return;
+                string sel = cmbWallpapers.SelectedItem.ToString();
+                string path;
+                if (wpMap.TryGetValue(sel, out path))
+                {
+                    SetWallpaper(path);
+                    txtStatus.Text = string.Format(t.StatusAppliedWpFmt, sel, DateTime.Now.ToString("HH:mm:ss"));
+                }
+            };
+
+            btnOpenWpDir.Click += (s, e) =>
+            {
+                if (Directory.Exists(WallpapersDir))
+                    Process.Start(new ProcessStartInfo { FileName = "explorer.exe", Arguments = "\"" + WallpapersDir + "\"", UseShellExecute = true });
+            };
+
+            Action<bool> setDeployButtonsEnabled = enabled =>
+            {
+                btnSyncSym.IsEnabled = enabled;
+                btnDeployLocal.IsEnabled = enabled;
+                btnDeployLatest.IsEnabled = enabled;
+                btnToggleGlass.IsEnabled = enabled;
+            };
+
+            // Theme Card Clicks
+            foreach (UIElement el in themesGrid.Children)
+            {
+                var cardBtn = el as Button;
+                if (cardBtn == null) continue;
+                cardBtn.Click += (sender, ev) =>
+                {
+                    var cfg = (ThemePreset)((Button)sender).Tag;
+                    string st = getSelectedBtnStyle();
+                    string scTag = getSelectedScaleTag();
+                    double sc = ParseScaleTag(scTag);
+                    bool mm = chkMultiMon.IsChecked == true;
+                    SaveButtonStyle(st);
+                    SaveScaleTag(scTag);
+                    SaveMultiMon(mm);
+
+                    if (!HasDotNetDesktopRuntime(10) || !File.Exists(OpenShellExe))
+                    {
+                        var r = MessageBox.Show(
+                            string.Format(t.DlgBootstrapBodyFmt, cfg.DisplayName),
+                            t.DlgBootstrapTitle,
+                            MessageBoxButton.YesNo,
+                            MessageBoxImage.Information);
+                        if (r == MessageBoxResult.Yes)
+                        {
+                            setDeployButtonsEnabled(false);
+                            themesGrid.IsEnabled = false;
+                            RunSelfElevatedAsync(window, txtStatus, refreshAllStates,
+                                t.StatusBootstrapInit,
+                                "--bootstrap-env standard 1",
+                                ok =>
+                                {
+                                    themesGrid.IsEnabled = true;
+                                    setDeployButtonsEnabled(true);
+                                    if (!ok)
+                                    {
+                                        txtStatus.Text = t.StatusBootstrapCancelled;
+                                        return;
+                                    }
+                                    txtStatus.Text = ApplyPreset(cfg, sc, st, mm, true);
+                                    refreshAllStates();
+                                });
+                            return;
+                        }
+                    }
+
+                    txtStatus.Text = string.Format(t.StatusSwitchingToFmt, cfg.DisplayName);
+                    window.Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.Background);
+                    txtStatus.Text = ApplyPreset(cfg, sc, st, mm, true);
+                };
+            }
+
+            // Direct DWM Glass Toggle
+            btnToggleGlass.Click += (s, e) =>
+            {
+                bool isOn = IsDwmGlassRunning();
+                string arg = isOn ? "--dwm-off" : "--dwm-on";
+                string initMsg = isOn
+                    ? t.StatusDwmTurningOff
+                    : (AreCurrentOsDwmSymbolsReady() ? t.StatusDwmTurningOn : t.StatusDwmFirstSymOn);
+
+                setDeployButtonsEnabled(false);
+                RunSelfElevatedAsync(window, txtStatus, refreshAllStates, initMsg, arg, ok =>
+                {
+                    Thread.Sleep(250);
+                    setDeployButtonsEnabled(true);
+                    refreshAllStates();
+                    string ts = DateTime.Now.ToString("HH:mm:ss");
+                    txtStatus.Text = ok
+                        ? string.Format(IsDwmGlassRunning() ? t.StatusDwmToggledOnFmt : t.StatusDwmToggledOffFmt, ts)
+                        : t.StatusAdminCancelled;
+                });
+            };
+
+            btnOpenDwmGui.Click += (s, e) =>
+            {
+                if (!File.Exists(DwmGuiExe)) return;
+                if (!HasDotNetDesktopRuntime(9))
+                {
+                    var r = MessageBox.Show(
+                        t.DlgNeedDn9Body,
+                        t.DlgNeedDn9Title,
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Information);
+                    if (r != MessageBoxResult.Yes) return;
+
+                    setDeployButtonsEnabled(false);
+                    RunSelfElevatedAsync(window, txtStatus, refreshAllStates,
+                        t.StatusDn9Installing,
+                        "--install-dotnet9",
+                        ok =>
+                        {
+                            setDeployButtonsEnabled(true);
+                            refreshAllStates();
+                            if (ok && HasDotNetDesktopRuntime(9))
+                            {
+                                Process.Start(new ProcessStartInfo { FileName = DwmGuiExe, WorkingDirectory = DwmDir, UseShellExecute = true });
+                                txtStatus.Text = t.StatusDn9OpenedGui;
+                            }
+                            else
+                            {
+                                txtStatus.Text = t.StatusDn9Failed;
+                            }
+                        });
+                    return;
+                }
+                Process.Start(new ProcessStartInfo { FileName = DwmGuiExe, WorkingDirectory = DwmDir, UseShellExecute = true });
+                txtStatus.Text = t.StatusOpenedDwmGui;
+            };
+
+            // Auto-start Save & Disable All
+            Action<bool, bool, bool> saveAutoStart = (rb, os, dwm) =>
+            {
+                bool curDwm = IsDwmAutoStart();
+                bool needAdmin = (dwm != curDwm) || (!os && IsOpenShellHklmSet());
+
+                ApplyUserAutoStart(rb, os);
+                string ts = DateTime.Now.ToString("HH:mm:ss");
+                if (!needAdmin)
+                {
+                    refreshAllStates();
+                    txtStatus.Text = string.Format(t.StatusAutoSavedFmt, ts);
+                }
+                else
+                {
+                    string args = string.Format("--set-autostart {0} {1} {2}", rb ? "1" : "0", os ? "1" : "0", dwm ? "1" : "0");
+                    if (RunSelfElevated(args))
+                    {
+                        refreshAllStates();
+                        txtStatus.Text = string.Format(t.StatusAutoSavedFmt, ts);
+                    }
+                    else
+                    {
+                        refreshAllStates();
+                        txtStatus.Text = t.StatusAutoSavedPartial;
+                    }
+                }
+            };
+
+            btnSaveAuto.Click += (s, e) =>
+            {
+                saveAutoStart(chkAutoRb.IsChecked == true, chkAutoOs.IsChecked == true, chkAutoDwm.IsChecked == true);
+            };
+
+            btnAutoOffAll.Click += (s, e) =>
+            {
+                chkAutoRb.IsChecked = false;
+                chkAutoOs.IsChecked = false;
+                chkAutoDwm.IsChecked = false;
+                saveAutoStart(false, false, false);
+            };
+
+            // Unified App & 3-Plugin Localization Button ("应用本地化语言" with English fallback)
+            btnApplyLang.Click += (s, e) =>
+            {
+                var item = cmbPluginLang.SelectedItem as ComboBoxItem;
+                string selectedPref = (item != null && item.Tag != null) ? item.Tag.ToString() : "Auto";
+
+                bool needElev;
+                bool anyFallback = ApplyUnifiedPluginLanguageUser(selectedPref, out needElev);
+                if (needElev)
+                    RunSelfElevated("--apply-lang " + selectedPref);
+
+                UiText newT = L10n.Get(selectedPref);
+                string resolvedPluginCulture = L10n.ResolveTargetPluginCulture(selectedPref);
+                string langDisplay = L10n.GetLanguageNativeShortName(resolvedPluginCulture);
+                string ts = DateTime.Now.ToString("HH:mm:ss");
+                string doneMsg = string.Format(anyFallback ? newT.StatusAppliedLangFallbackFmt : newT.StatusAppliedLangFmt, langDisplay, ts);
+
+                RebuildWindowUi(window, 2, doneMsg);
+            };
+
+            // Online Version Check & Selective Update
+            OnlineReleaseInfo latestRb = null, latestOs = null, latestDwm = null;
+
+            Action<Action> checkOnlineAsync = (onDone) =>
+            {
+                btnCheckUpdates.IsEnabled = false;
+                btnRunUpdates.IsEnabled = false;
+                txtStatus.Text = t.StatusCheckingGitHub;
+
+                ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    var rRb  = FetchLatestGitHubRelease("dremin/RetroBar", @"RetroBar\.Portable\.zip$", false);
+                    var rOs  = FetchLatestGitHubRelease("Open-Shell/Open-Shell-Menu", @"OpenShellSetup.*\.exe$", false);
+                    var rDwm = FetchLatestGitHubRelease("Maplespe/DWMBlurGlass", @"x64\.zip$", true);
+
+                    window.Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        latestRb = rRb; latestOs = rOs; latestDwm = rDwm;
+
+                        Action<OnlineReleaseInfo, TextBlock, TextBlock, TextBlock, CheckBox> bindRow = (rel, curTb, newTb, noteTb, chk) =>
+                        {
+                            if (!string.IsNullOrEmpty(rel.Error) || string.IsNullOrEmpty(rel.Tag))
+                            {
+                                newTb.Text = t.VerQueryFailed;
+                                newTb.Foreground = br("#DC2626");
+                                noteTb.Text = string.IsNullOrEmpty(rel.Error) ? t.VerNetTimeout : rel.Error;
+                                noteTb.ToolTip = noteTb.Text;
+                                return;
+                            }
+                            newTb.Text = rel.Tag.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? rel.Tag : ("v" + rel.Tag);
+                            if (curTb.Text == t.VerNotInstalled)
+                            {
+                                newTb.Foreground = br("#D97706");
+                                noteTb.Text = t.NoteNotInstalled;
+                                chk.IsChecked = true;
+                            }
+                            else
+                            {
+                                int cmp = CompareVersions(curTb.Text, rel.Tag);
+                                if (cmp < 0)
+                                {
+                                    newTb.Foreground = br("#D97706");
+                                    noteTb.Text = t.NoteNewVersion;
+                                    chk.IsChecked = true;
+                                }
+                                else
+                                {
+                                    newTb.Foreground = br("#15803D");
+                                    noteTb.Text = t.NoteUpToDate;
+                                }
+                            }
+                            noteTb.ToolTip = noteTb.Text;
+                        };
+
+                        refreshAllStates();
+                        bindRow(rRb, txtVerRbCur, txtVerRbNew, txtVerRbNote, chkUpdRb);
+                        bindRow(rOs, txtVerOsCur, txtVerOsNew, txtVerOsNote, chkUpdOs);
+                        bindRow(rDwm, txtVerDwmCur, txtVerDwmNew, txtVerDwmNote, chkUpdDwm);
+
+                        btnCheckUpdates.IsEnabled = true;
+                        btnRunUpdates.IsEnabled = true;
+                        txtStatus.Text = string.Format(t.StatusCheckDoneFmt, DateTime.Now.ToString("HH:mm:ss"));
+                        if (onDone != null) onDone();
+                    }));
+                });
+            };
+
+            btnCheckUpdates.Click += (s, e) => checkOnlineAsync(null);
+
+            Action runSelectedUpdates = () =>
+            {
+                bool doRb = chkUpdRb.IsChecked == true;
+                bool doOs = chkUpdOs.IsChecked == true;
+                bool doDwm = chkUpdDwm.IsChecked == true;
+
+                if (!doRb && !doOs && !doDwm)
+                {
+                    MessageBox.Show(t.DlgSelectPluginBody, t.DlgTipTitle, MessageBoxButton.OK, MessageBoxImage.Information);
+                    return;
+                }
+
+                Action startDownloadFlow = () =>
+                {
+                    btnCheckUpdates.IsEnabled = false;
+                    btnRunUpdates.IsEnabled = false;
+                    txtStatus.Text = t.StatusDownloadingUpdates;
+
+                    ThreadPool.QueueUserWorkItem(_ =>
+                    {
+                        string errMsg = null;
+                        bool needAdminApply = false;
+                        try
+                        {
+                            if (Directory.Exists(StagingUpdatesDir)) Directory.Delete(StagingUpdatesDir, true);
+                            Directory.CreateDirectory(StagingUpdatesDir);
+
+                            if (doRb && latestRb != null && !string.IsNullOrEmpty(latestRb.DownloadUrl))
+                            {
+                                window.Dispatcher.BeginInvoke(new Action(() => txtStatus.Text = string.Format(t.StatusDownloadingPluginFmt, "RetroBar", latestRb.Tag)));
+                                string rbZip = System.IO.Path.Combine(StagingUpdatesDir, "RetroBar.Portable.zip");
+                                DownloadFileWithTls(latestRb.DownloadUrl, rbZip);
+                                UpdateRetroBarFromZip(rbZip);
+                            }
+
+                            if (doOs && latestOs != null && !string.IsNullOrEmpty(latestOs.DownloadUrl))
+                            {
+                                window.Dispatcher.BeginInvoke(new Action(() => txtStatus.Text = string.Format(t.StatusDownloadingPluginFmt, "Open-Shell", latestOs.Tag)));
+                                string osExe = System.IO.Path.Combine(StagingUpdatesDir, "OpenShellSetup.exe");
+                                DownloadFileWithTls(latestOs.DownloadUrl, osExe);
+                                needAdminApply = true;
+                            }
+
+                            if (doDwm && latestDwm != null && !string.IsNullOrEmpty(latestDwm.DownloadUrl))
+                            {
+                                window.Dispatcher.BeginInvoke(new Action(() => txtStatus.Text = string.Format(t.StatusDownloadingPluginFmt, "DWMBlurGlass", latestDwm.Tag)));
+                                string dwmZip = System.IO.Path.Combine(StagingUpdatesDir, "DWMBlurGlass_x64.zip");
+                                DownloadFileWithTls(latestDwm.DownloadUrl, dwmZip);
+                                needAdminApply = true;
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            errMsg = ex.Message;
+                        }
+
+                        window.Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            if (!string.IsNullOrEmpty(errMsg))
+                            {
+                                txtStatus.Text = string.Format(t.StatusDownloadFailedFmt, errMsg);
+                            }
+                            else
+                            {
+                                if (needAdminApply)
+                                {
+                                    txtStatus.Text = t.StatusApplyingAdminUpdates;
+                                    window.Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.Background);
+                                    RunSelfElevated("--apply-staged-updates");
+                                }
+                                bool dummyElev;
+                                ApplyUnifiedPluginLanguageUser(GetSavedLangPref(), out dummyElev);
+                                refreshAllStates();
+                                txtStatus.Text = string.Format(t.StatusUpdatesDoneFmt, DateTime.Now.ToString("HH:mm:ss"));
+                            }
+                            btnCheckUpdates.IsEnabled = true;
+                            btnRunUpdates.IsEnabled = true;
+                        }));
+                    });
+                };
+
+                if (latestRb == null || latestOs == null || latestDwm == null)
+                    checkOnlineAsync(startDownloadFlow);
+                else
+                    startDownloadFlow();
+            };
+
+            btnRunUpdates.Click += (s, e) => runSelectedUpdates();
+
+            // Environment Deployment & Current-OS Symbol Sync Buttons
+            btnSyncSym.Click += (s, e) =>
+            {
+                setDeployButtonsEnabled(false);
+                RunSelfElevatedAsync(window, txtStatus, refreshAllStates,
+                    t.StatusSyncingSymbols,
+                    "--sync-symbols",
+                    ok =>
+                    {
+                        setDeployButtonsEnabled(true);
+                        refreshAllStates();
+                        if (!ok)
+                            txtStatus.Text = t.StatusSyncCancelled;
+                        else
+                            txtStatus.Text = AreCurrentOsDwmSymbolsReady()
+                                ? string.Format(t.StatusSyncDoneFmt, DateTime.Now.ToString("HH:mm:ss"))
+                                : t.StatusSyncFailed;
+                    });
+            };
+
+            btnDeployLocal.Click += (s, e) =>
+            {
+                string optFlag = chkSysOpt.IsChecked == true ? "1" : "0";
+                if (chkSysOpt.IsChecked == true)
+                    ApplyCrossPcSystemVisualOptimizations(true);
+                bool dummyElev;
+                ApplyUnifiedPluginLanguageUser(GetSavedLangPref(), out dummyElev);
+
+                setDeployButtonsEnabled(false);
+                RunSelfElevatedAsync(window, txtStatus, refreshAllStates,
+                    t.StatusDeployLocalInit,
+                    "--bootstrap-env standard " + optFlag,
+                    ok =>
+                    {
+                        setDeployButtonsEnabled(true);
+                        refreshAllStates();
+                        txtStatus.Text = ok
+                            ? string.Format(t.StatusBootstrapDoneFmt, DateTime.Now.ToString("HH:mm:ss"))
+                            : t.StatusBootstrapCancelled;
+                    });
+            };
+
+            btnDeployLatest.Click += (s, e) =>
+            {
+                var r = MessageBox.Show(
+                    t.DlgDeployLatestBody,
+                    t.DlgDeployLatestTitle,
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Question);
+                if (r != MessageBoxResult.Yes) return;
+
+                string optFlag = chkSysOpt.IsChecked == true ? "1" : "0";
+                if (chkSysOpt.IsChecked == true)
+                    ApplyCrossPcSystemVisualOptimizations(true);
+                bool dummyElev;
+                ApplyUnifiedPluginLanguageUser(GetSavedLangPref(), out dummyElev);
+
+                setDeployButtonsEnabled(false);
+                RunSelfElevatedAsync(window, txtStatus, refreshAllStates,
+                    t.StatusDeployStep1,
+                    "--bootstrap-env upgrade " + optFlag,
+                    ok =>
+                    {
+                        setDeployButtonsEnabled(true);
+                        refreshAllStates();
+                        if (!ok)
+                        {
+                            txtStatus.Text = t.StatusDeployCancelled;
+                            return;
+                        }
+                        txtStatus.Text = t.StatusDeployStep2;
+                        checkOnlineAsync(() =>
+                        {
+                            chkUpdRb.IsChecked = true;
+                            chkUpdOs.IsChecked = true;
+                            chkUpdDwm.IsChecked = true;
+                            runSelectedUpdates();
+                        });
+                    });
+            };
+
+            // Tab 4: About Links & App Self-Auto-Updater
+            btnOpenProjRepo.Click += (s, e) => OpenUrlSafe(ProjectRepoUrl);
+            btnOpenProjReleases.Click += (s, e) => OpenUrlSafe(ProjectReleasesUrl);
+            btnVisitRb.Click += (s, e) => OpenUrlSafe(RetroBarRepoUrl);
+            btnVisitOs.Click += (s, e) => OpenUrlSafe(OpenShellRepoUrl);
+            btnVisitDwm.Click += (s, e) => OpenUrlSafe(DwmBlurGlassRepoUrl);
+
+            OnlineReleaseInfo latestSelfRel = null;
+
+            btnCheckSelfUpdate.Click += (s, e) =>
+            {
+                btnCheckSelfUpdate.IsEnabled = false;
+                btnRunSelfUpdate.IsEnabled = false;
+                txtSelfUpdateState.Text = t.AboutSelfChecking;
+                txtSelfUpdateState.Foreground = br("#334155");
+                txtStatus.Text = t.AboutSelfChecking;
+
+                ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    var rel = FetchLatestSelfRelease();
+                    window.Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        btnCheckSelfUpdate.IsEnabled = true;
+                        latestSelfRel = rel;
+
+                        if (!string.IsNullOrEmpty(rel.Error) || string.IsNullOrEmpty(rel.Tag))
+                        {
+                            string err = string.IsNullOrEmpty(rel.Error) ? t.VerNoReleaseInfo : rel.Error;
+                            txtSelfUpdateState.Text = string.Format(t.AboutSelfCheckErrFmt, err);
+                            txtSelfUpdateState.Foreground = br("#DC2626");
+                            txtStatus.Text = txtSelfUpdateState.Text;
+                            return;
+                        }
+
+                        string cleanTag = rel.Tag.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? rel.Tag : ("v" + rel.Tag);
+                        int cmp = CompareVersions(CurrentAppReleaseTag, rel.Tag);
+                        if (cmp < 0)
+                        {
+                            txtSelfUpdateState.Text = string.Format(t.AboutSelfNewVerFmt, cleanTag);
+                            txtSelfUpdateState.Foreground = br("#D97706");
+                            txtStatus.Text = txtSelfUpdateState.Text;
+                            btnRunSelfUpdate.IsEnabled = true;
+                        }
+                        else
+                        {
+                            txtSelfUpdateState.Text = string.Format(t.AboutSelfUpToDateFmt, cleanTag);
+                            txtSelfUpdateState.Foreground = br("#15803D");
+                            txtStatus.Text = txtSelfUpdateState.Text;
+                            btnRunSelfUpdate.IsEnabled = false;
+                        }
+                    }));
+                });
+            };
+
+            btnRunSelfUpdate.Click += (s, e) =>
+            {
+                if (latestSelfRel == null || string.IsNullOrEmpty(latestSelfRel.Tag)) return;
+                if (string.IsNullOrEmpty(latestSelfRel.DownloadUrl))
+                {
+                    OpenUrlSafe(ProjectReleasesUrl);
+                    return;
+                }
+
+                string selfPath = Assembly.GetExecutingAssembly().Location;
+                if (string.IsNullOrEmpty(selfPath) || !File.Exists(selfPath))
+                {
+                    OpenUrlSafe(ProjectReleasesUrl);
+                    return;
+                }
+
+                string cleanTag = latestSelfRel.Tag.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? latestSelfRel.Tag : ("v" + latestSelfRel.Tag);
+                string dlTitle = string.Format(t.AboutSelfDownloadingFmt, cleanTag);
+                string newExePath = selfPath + ".new";
+
+                btnCheckSelfUpdate.IsEnabled = false;
+                btnRunSelfUpdate.IsEnabled = false;
+                txtSelfUpdateState.Text = dlTitle;
+                txtSelfUpdateState.Foreground = br("#0F6CBD");
+                WriteLiveProgress(dlTitle);
+                txtStatus.Text = dlTitle;
+
+                var dlTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+                string lastProg = dlTitle;
+                dlTimer.Tick += (ts, te) =>
+                {
+                    try
+                    {
+                        if (File.Exists(LiveProgressFile))
+                        {
+                            string cur = File.ReadAllText(LiveProgressFile, Encoding.UTF8).Trim();
+                            if (!string.IsNullOrEmpty(cur) && cur != lastProg)
+                            {
+                                lastProg = cur;
+                                txtStatus.Text = cur;
+                                txtSelfUpdateState.Text = cur;
+                            }
+                        }
+                    }
+                    catch { }
+                };
+                dlTimer.Start();
+
+                ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    string dlErr = null;
+                    try
+                    {
+                        if (File.Exists(newExePath)) File.Delete(newExePath);
+                        DownloadFileWithTls(latestSelfRel.DownloadUrl, newExePath, dlTitle);
+
+                        var fi = new FileInfo(newExePath);
+                        if (!fi.Exists || fi.Length < 1024 * 1024)
+                            throw new Exception("Downloaded executable is incomplete.");
+
+                        byte[] hdr = new byte[2];
+                        using (var fs = File.OpenRead(newExePath))
+                        {
+                            if (fs.Read(hdr, 0, 2) < 2 || hdr[0] != (byte)'M' || hdr[1] != (byte)'Z')
+                                throw new Exception("Invalid Win32 PE executable header.");
+                        }
+                        UnblockFile(newExePath);
+                    }
+                    catch (Exception ex)
+                    {
+                        dlErr = ex.Message;
+                        try { if (File.Exists(newExePath)) File.Delete(newExePath); } catch { }
+                    }
+
+                    window.Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        dlTimer.Stop();
+                        if (!string.IsNullOrEmpty(dlErr))
+                        {
+                            btnCheckSelfUpdate.IsEnabled = true;
+                            btnRunSelfUpdate.IsEnabled = true;
+                            txtSelfUpdateState.Text = string.Format(t.AboutSelfCheckErrFmt, dlErr);
+                            txtSelfUpdateState.Foreground = br("#DC2626");
+                            txtStatus.Text = txtSelfUpdateState.Text;
+                            return;
+                        }
+
+                        txtSelfUpdateState.Text = t.AboutSelfApplying;
+                        txtStatus.Text = t.AboutSelfApplying;
+                        window.Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.Background);
+
+                        string cmdArgs = "/c ping 127.0.0.1 -n 2 > nul & move /y \"" + newExePath + "\" \"" + selfPath + "\" > nul & start \"\" \"" + selfPath + "\"";
+                        Process.Start(new ProcessStartInfo
+                        {
+                            FileName = "cmd.exe",
+                            Arguments = cmdArgs,
+                            CreateNoWindow = true,
+                            UseShellExecute = false,
+                            WindowStyle = ProcessWindowStyle.Hidden
+                        });
+                        Application.Current.Shutdown();
+                    }));
+                });
+            };
+
+            refreshAllStates();
+        }
+    }
+}

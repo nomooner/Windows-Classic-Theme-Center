@@ -1,0 +1,9 @@
+# Compiled single-file executables & intermediate packed payload archive
+# (Release binaries are published on GitHub Releases)
+*.exe
+!payload/**/*.exe
+RetroPayload.zip
+RetroPayload_NoWp.zip
+*.pdb
+*.bak
+UpdatesStaging/
