@@ -283,6 +283,10 @@ namespace RetroThemeCenter
                             throw new Exception("Self-test failed: DWMBlurGlass core binaries or tuned config missing in payload.");
                         if (BundleWallpapers && wpCount < 24)
                             throw new Exception("Self-test failed: Expected >= 24 Windows wallpapers in Full edition, found " + wpCount);
+
+                        string parsedMsiVer = GetBundledInstallerVersion(@"C:\OpenShellSetup64_4_4_198.msi", T());
+                        if (parsedMsiVer != "4.4.198" || CompareVersions("v4.4.198", parsedMsiVer) != 0)
+                            throw new Exception("Self-test failed: OpenShellSetup64 version parser returned '" + parsedMsiVer + "' instead of '4.4.198'.");
                     }
                 }
                 return 0;
@@ -1975,9 +1979,16 @@ namespace RetroThemeCenter
         {
             if (string.IsNullOrEmpty(installerPath)) return "";
             string fn = System.IO.Path.GetFileNameWithoutExtension(installerPath);
-            var m = Regex.Match(fn, @"(\d+)[._](\d+)[._](\d+)");
+            // Strip architecture suffix such as "OpenShellSetup64_" / "OpenShellSetup32_" so "64_4_4_198" is never misread as "64.4.4"
+            fn = Regex.Replace(fn, @"^OpenShellSetup(?:32|64)?[._-]?", "", RegexOptions.IgnoreCase);
+            var m = Regex.Match(fn, @"(\d+)[._](\d+)[._](\d+)(?:[._](\d+))?");
             if (m.Success)
-                return m.Groups[1].Value + "." + m.Groups[2].Value + "." + m.Groups[3].Value;
+            {
+                string ver = m.Groups[1].Value + "." + m.Groups[2].Value + "." + m.Groups[3].Value;
+                if (m.Groups[4].Success && !string.IsNullOrEmpty(m.Groups[4].Value))
+                    ver += "." + m.Groups[4].Value;
+                return ver;
+            }
             return GetCleanExeVersion(installerPath, t);
         }
 
