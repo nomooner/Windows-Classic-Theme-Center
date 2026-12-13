@@ -10,6 +10,7 @@ using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security;
+using System.Security.Principal;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -123,7 +124,7 @@ namespace RetroThemeCenter
         static readonly string LiveProgressFile = System.IO.Path.Combine(AppRoot, "live_progress.txt");
         static readonly string StagingUpdatesDir = System.IO.Path.Combine(AppRoot, "UpdatesStaging");
 
-        const string CurrentAppReleaseTag = "1.0.0";
+        const string CurrentAppReleaseTag = "1.0.1";
         const string ProjectGitHubRepo = "nomooner/Windows-Classic-Theme-Center";
         const string ProjectRepoUrl = "https://github.com/nomooner/Windows-Classic-Theme-Center";
         const string ProjectReleasesUrl = "https://github.com/nomooner/Windows-Classic-Theme-Center/releases";
@@ -947,16 +948,149 @@ namespace RetroThemeCenter
 
         // ======================== AUTO-START MANAGEMENT ========================
 
+        const string RetroBarTaskName = @"\RetroThemeCenter_RetroBar";
+
+        static bool IsStartupApprovedDisabled(string valueName)
+        {
+            try
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", false))
+                {
+                    if (k == null) return false;
+                    var raw = k.GetValue(valueName) as byte[];
+                    // Windows StartupApproved: first byte even (0x02/0x06) = enabled, odd (0x03/0x07) = disabled by user/Task Manager
+                    return raw != null && raw.Length > 0 && (raw[0] & 1) == 1;
+                }
+            }
+            catch { return false; }
+        }
+
+        static void ClearStartupApprovedFlag(string valueName)
+        {
+            try
+            {
+                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run", true))
+                {
+                    if (k != null) k.DeleteValue(valueName, false);
+                }
+            }
+            catch { }
+        }
+
+        static bool IsRetroBarTaskAutoStart()
+        {
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = "schtasks.exe",
+                    Arguments = "/Query /TN \"" + RetroBarTaskName + "\" /XML",
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    CreateNoWindow = true
+                };
+                using (var p = Process.Start(psi))
+                {
+                    string xml = p.StandardOutput.ReadToEnd();
+                    p.WaitForExit(3000);
+                    if (p.ExitCode != 0) return false;
+                    return xml.IndexOf("<Enabled>false</Enabled>", StringComparison.OrdinalIgnoreCase) < 0;
+                }
+            }
+            catch { return false; }
+        }
+
+        static void SetRetroBarScheduledTask(bool enable)
+        {
+            try
+            {
+                if (!enable)
+                {
+                    RunHiddenCode("schtasks.exe", "/Delete /TN \"" + RetroBarTaskName + "\" /F");
+                    return;
+                }
+
+                if (!File.Exists(RetroBarExe)) return;
+                string sid = WindowsIdentity.GetCurrent().User.Value;
+                Func<string, string> esc = s => SecurityElement.Escape(s ?? "");
+
+                // Instant interactive logon task (2s grace delay for Explorer Shell_TrayWnd, normal GUI priority, battery-safe, unlimited runtime)
+                // Works without UAC elevation for the current user and bypasses Windows 11 HKCU\Run 30-60s StartupDelay throttling.
+                string xml =
+                    "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n" +
+                    "<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n" +
+                    "  <RegistrationInfo>\r\n" +
+                    "    <Description>Auto-start RetroBar classic taskbar at user logon (Windows Classic Theme Center)</Description>\r\n" +
+                    "  </RegistrationInfo>\r\n" +
+                    "  <Triggers>\r\n" +
+                    "    <LogonTrigger>\r\n" +
+                    "      <Enabled>true</Enabled>\r\n" +
+                    "      <UserId>" + esc(sid) + "</UserId>\r\n" +
+                    "      <Delay>PT2S</Delay>\r\n" +
+                    "    </LogonTrigger>\r\n" +
+                    "  </Triggers>\r\n" +
+                    "  <Principals>\r\n" +
+                    "    <Principal id=\"Author\">\r\n" +
+                    "      <UserId>" + esc(sid) + "</UserId>\r\n" +
+                    "      <LogonType>InteractiveToken</LogonType>\r\n" +
+                    "      <RunLevel>LeastPrivilege</RunLevel>\r\n" +
+                    "    </Principal>\r\n" +
+                    "  </Principals>\r\n" +
+                    "  <Settings>\r\n" +
+                    "    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\r\n" +
+                    "    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\r\n" +
+                    "    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\r\n" +
+                    "    <AllowHardTerminate>false</AllowHardTerminate>\r\n" +
+                    "    <StartWhenAvailable>true</StartWhenAvailable>\r\n" +
+                    "    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\r\n" +
+                    "    <IdleSettings>\r\n" +
+                    "      <StopOnIdleEnd>false</StopOnIdleEnd>\r\n" +
+                    "      <RestartOnIdle>false</RestartOnIdle>\r\n" +
+                    "    </IdleSettings>\r\n" +
+                    "    <AllowStartOnDemand>true</AllowStartOnDemand>\r\n" +
+                    "    <Enabled>true</Enabled>\r\n" +
+                    "    <Hidden>false</Hidden>\r\n" +
+                    "    <RunOnlyIfIdle>false</RunOnlyIfIdle>\r\n" +
+                    "    <WakeToRun>false</WakeToRun>\r\n" +
+                    "    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>\r\n" +
+                    "    <Priority>4</Priority>\r\n" +
+                    "  </Settings>\r\n" +
+                    "  <Actions Context=\"Author\">\r\n" +
+                    "    <Exec>\r\n" +
+                    "      <Command>" + esc(RetroBarExe) + "</Command>\r\n" +
+                    "      <WorkingDirectory>" + esc(RetroBarDir) + "</WorkingDirectory>\r\n" +
+                    "    </Exec>\r\n" +
+                    "  </Actions>\r\n" +
+                    "</Task>\r\n";
+
+                string tmpXml = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "rtc_retrobar_task.xml");
+                File.WriteAllText(tmpXml, xml, Encoding.Unicode);
+                try
+                {
+                    RunHiddenCode("schtasks.exe", "/Create /TN \"" + RetroBarTaskName + "\" /XML \"" + tmpXml + "\" /F");
+                }
+                finally
+                {
+                    try { File.Delete(tmpXml); } catch { }
+                }
+            }
+            catch { }
+        }
+
         static bool IsRetroBarAutoStart()
         {
+            if (IsRetroBarTaskAutoStart()) return true;
             try
             {
                 using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", false))
                 {
-                    return k != null && k.GetValue("RetroBar") != null;
+                    if (k != null && k.GetValue("RetroBar") != null && !IsStartupApprovedDisabled("RetroBar"))
+                        return true;
                 }
             }
-            catch { return false; }
+            catch { }
+            return false;
         }
 
         static bool IsOpenShellAutoStart()
@@ -965,7 +1099,8 @@ namespace RetroThemeCenter
             {
                 using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", false))
                 {
-                    if (k != null && k.GetValue("Open-Shell Start Menu") != null) return true;
+                    if (k != null && k.GetValue("Open-Shell Start Menu") != null && !IsStartupApprovedDisabled("Open-Shell Start Menu"))
+                        return true;
                 }
                 using (var k = Registry.LocalMachine.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", false))
                 {
@@ -1014,23 +1149,43 @@ namespace RetroThemeCenter
 
         static void ApplyUserAutoStart(bool rb, bool os)
         {
+            SetRetroBarScheduledTask(rb);
+
             using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
             {
-                if (rb)
+                if (rb && File.Exists(RetroBarExe))
+                {
                     k.SetValue("RetroBar", "\"" + RetroBarExe + "\"", RegistryValueKind.String);
+                    ClearStartupApprovedFlag("RetroBar");
+                }
                 else
+                {
                     k.DeleteValue("RetroBar", false);
+                    try
+                    {
+                        string startupLnk = System.IO.Path.Combine(
+                            Environment.GetFolderPath(Environment.SpecialFolder.Startup), "RetroBar.lnk");
+                        if (File.Exists(startupLnk)) File.Delete(startupLnk);
+                    }
+                    catch { }
+                }
 
                 if (os && File.Exists(OpenShellExe))
+                {
                     k.SetValue("Open-Shell Start Menu", "\"" + OpenShellExe + "\" -autorun", RegistryValueKind.String);
+                    ClearStartupApprovedFlag("Open-Shell Start Menu");
+                }
                 else
+                {
                     k.DeleteValue("Open-Shell Start Menu", false);
+                }
             }
         }
 
         static void ApplyAutoStartElevated(bool rb, bool os, bool dwm)
         {
-            ApplyUserAutoStart(rb, os);
+            // User-level RetroBar task & HKCU Run keys are already applied under the interactive user's token
+            // before elevation; only touch HKLM and system-level DWM scheduled task here.
             try
             {
                 using (var k = Registry.LocalMachine.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
