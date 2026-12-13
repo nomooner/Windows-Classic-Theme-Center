@@ -27,16 +27,17 @@
 
 ### 2. 代表性經典主題（開始功能表 + 工作列）式樣
 
-| **Windows Vista Aero** *(極光 2K + 黑曜毛玻璃圓球與選單)* | **Windows 7 Aero** *(Harmony 2K + 雙行時鐘與顯示桌面)* |
-| :---: | :---: |
-| ![Windows Vista Aero](screenshots/theme_vista_aero.jpg) | ![Windows 7 Aero](screenshots/theme_win7_aero.jpg) |
-| **Windows XP 經典藍 (Luna Blue)** *(Bliss 2K + 綠色開始與雙欄藍選單)* | **Windows Server 2003 經典銀色** *(髮絲紋鈦銀工作列與金屬銀選單)* |
-| ![Windows XP Luna Blue](screenshots/theme_winxp_luna.jpg) | ![Windows Server 2003 Silver](screenshots/theme_win2003_silver.jpg) |
-
-<p align="center">
-  <b>Windows 98 懷舊經典</b> <i>(3D 立體快速啟動工作列與直排單欄開始功能表)</i><br/>
-  <img src="screenshots/theme_win98_classic.jpg" width="82%" alt="Windows 98 Classic"/>
-</p>
+| **Windows Vista Aero** | **Windows 7 Aero** | **Windows Vista Basic** |
+| :---: | :---: | :---: |
+| ![Windows Vista Aero](screenshots/theme_vista_aero.jpg) | ![Windows 7 Aero](screenshots/theme_win7_aero.jpg) | ![Windows Vista Basic](screenshots/theme_vista_basic.jpg) |
+| **Windows Longhorn 4074** | **Windows 8.1 Metro** | **Windows XP Luna Blue** |
+| ![Windows Longhorn 4074](screenshots/theme_longhorn_4074.jpg) | ![Windows 8.1 Metro](screenshots/theme_win81_metro.jpg) | ![Windows XP Luna Blue](screenshots/theme_winxp_luna.jpg) |
+| **Windows XP Olive Green** | **Windows XP Metallic Silver** | **Windows XP Royale** |
+| ![Windows XP Olive Green](screenshots/theme_winxp_olive.jpg) | ![Windows XP Metallic Silver](screenshots/theme_winxp_silver.jpg) | ![Windows XP Royale](screenshots/theme_winxp_royale.jpg) |
+| **Windows XP Zune / Noir** | **Windows Server 2003 Silver** | **Windows 2000 Professional** |
+| ![Windows XP Zune / Noir](screenshots/theme_winxp_zune.jpg) | ![Windows Server 2003 Silver](screenshots/theme_win2003_silver.jpg) | ![Windows 2000 Professional](screenshots/theme_win2000_pro.jpg) |
+| **Windows Me (Millennium)** | **Windows 98 Classic** | **Windows 95 Classic** |
+| ![Windows Me](screenshots/theme_winme_classic.jpg) | ![Windows 98 Classic](screenshots/theme_win98_classic.jpg) | ![Windows 95 Classic](screenshots/theme_win95_classic.jpg) |
 
 ---
 
@@ -44,8 +45,8 @@
 
 | 套件類型 | 發佈檔案名稱 | 說明 |
 | :--- | :--- | :--- |
-| **完整可攜版 (`.exe`)** | `WindowsClassicThemeCenter_Full_x64.exe` | 單一檔案免安裝，內建 15 款主題、三大核心引擎、10 國語言套件及 **38 張 2K/4K 高清重繪經典桌布**。 |
-| **無桌布可攜版 (`.exe`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.exe` | 輕量精簡版（約 20 MB），包含全部 15 款主題與毛玻璃效果，切換時**保留目前系統桌布**。 |
+| **完整可攜版 (`.exe`)** | `WindowsClassicThemeCenter_Full_x64.exe` | 單一檔案免安裝，內建 15 款主題、三大核心引擎、10 國語言套件及 **26 張 2K/4K 高清重繪經典桌布**。 |
+| **無桌布可攜版 (`.exe`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.exe` | 輕量精簡版（約 16 MB），包含全部 15 款主題與毛玻璃效果，切換時**保留目前系統桌布**。 |
 | **完整安裝版 (`.msi`)** | `WindowsClassicThemeCenter_Full_x64.msi` | 標準 Windows Installer 安裝包（含開始功能表/桌面捷徑、支援無縫升級與標準解除安裝）——完整含桌布版。 |
 | **無桌布安裝版 (`.msi`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.msi` | 標準 Windows Installer (`.msi`) 安裝包——無桌布精簡版。 |
 
@@ -103,7 +104,7 @@ flowchart TD
 
 ## 🎨 桌布高清重繪與版權歸屬說明
 
-完整版所收錄的經典風格桌布，均為針對現代 2K / 4K 高解析度螢幕**重繪渲染的高清重製圖片**；其原始視覺設計構想及對應作業系統商標與版權均歸各作業系統原版權方（包含 **Microsoft**、**Apple**、**Canonical** 等）所有，僅供非商業性質之桌面懷舊學習與交流使用。
+完整版所收錄的經典風格桌布，均為針對現代 2K / 4K 高解析度螢幕**重繪渲染的高清重製圖片**；其原始視覺設計構想及對應作業系統商標與版權均歸**Microsoft Corporation**所有，僅供非商業性質之桌面懷舊學習與交流使用。
 
 ---
 

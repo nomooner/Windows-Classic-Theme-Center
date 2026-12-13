@@ -27,16 +27,17 @@
 
 ### 2. Классическое меню «Пуск» и панель задач
 
-| **Windows Vista Aero** *(Aurora 2K + Сфера и стеклянное меню)* | **Windows 7 Aero** *(Harmony 2K + Часы в 2 строки и Aero Peek)* |
-| :---: | :---: |
-| ![Windows Vista Aero](screenshots/theme_vista_aero.jpg) | ![Windows 7 Aero](screenshots/theme_win7_aero.jpg) |
-| **Windows XP Синяя Luna** *(Bliss 2K + Зелёная кнопка «Пуск»)* | **Windows Server 2003 Серебро** *(Шлифованный титан и серебро)* |
-| ![Windows XP Luna Blue](screenshots/theme_winxp_luna.jpg) | ![Windows Server 2003 Silver](screenshots/theme_win2003_silver.jpg) |
-
-<p align="center">
-  <b>Windows 98 Классическая</b> <i>(3D-панель быстрого запуска и одноколоночное меню «Пуск»)</i><br/>
-  <img src="screenshots/theme_win98_classic.jpg" width="82%" alt="Windows 98 Classic"/>
-</p>
+| **Windows Vista Aero** | **Windows 7 Aero** | **Windows Vista Basic** |
+| :---: | :---: | :---: |
+| ![Windows Vista Aero](screenshots/theme_vista_aero.jpg) | ![Windows 7 Aero](screenshots/theme_win7_aero.jpg) | ![Windows Vista Basic](screenshots/theme_vista_basic.jpg) |
+| **Windows Longhorn 4074** | **Windows 8.1 Metro** | **Windows XP Luna Blue** |
+| ![Windows Longhorn 4074](screenshots/theme_longhorn_4074.jpg) | ![Windows 8.1 Metro](screenshots/theme_win81_metro.jpg) | ![Windows XP Luna Blue](screenshots/theme_winxp_luna.jpg) |
+| **Windows XP Olive Green** | **Windows XP Metallic Silver** | **Windows XP Royale** |
+| ![Windows XP Olive Green](screenshots/theme_winxp_olive.jpg) | ![Windows XP Metallic Silver](screenshots/theme_winxp_silver.jpg) | ![Windows XP Royale](screenshots/theme_winxp_royale.jpg) |
+| **Windows XP Zune / Noir** | **Windows Server 2003 Silver** | **Windows 2000 Professional** |
+| ![Windows XP Zune / Noir](screenshots/theme_winxp_zune.jpg) | ![Windows Server 2003 Silver](screenshots/theme_win2003_silver.jpg) | ![Windows 2000 Professional](screenshots/theme_win2000_pro.jpg) |
+| **Windows Me (Millennium)** | **Windows 98 Classic** | **Windows 95 Classic** |
+| ![Windows Me](screenshots/theme_winme_classic.jpg) | ![Windows 98 Classic](screenshots/theme_win98_classic.jpg) | ![Windows 95 Classic](screenshots/theme_win95_classic.jpg) |
 
 ---
 
@@ -44,7 +45,7 @@
 
 | Тип пакета | Имя файла в Releases | Описание |
 | :--- | :--- | :--- |
-| **Полная портативная (`.exe`)** | `WindowsClassicThemeCenter_Full_x64.exe` | Единый файл без установки: все 15 тем, 3 движка, 10 языков и **38 перерисованных HD-обоев 2K/4K**. |
+| **Полная портативная (`.exe`)** | `WindowsClassicThemeCenter_Full_x64.exe` | Единый файл без установки: все 15 тем, 3 движка, 10 языков и **26 перерисованных HD-обоев 2K/4K**. |
 | **Лёгкая портативная (`.exe`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.exe` | Компактная версия (~20 МБ) без встроенных обоев — сохраняет ваши текущие обои рабочего стола. |
 | **Полный установщик (`.msi`)** | `WindowsClassicThemeCenter_Full_x64.msi` | Стандартный пакет Windows Installer (ярлыки в «Пуск»/на рабочем столе, бесшовное обновление и удаление). |
 | **Лёгкий установщик (`.msi`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.msi` | Стандартный пакет Windows Installer (`.msi`) — лёгкая редакция без обоев. |
@@ -102,7 +103,7 @@ flowchart TD
 
 ## 🎨 Информация о перерисованных HD-обоях и авторских правах
 
-Все классические обои, включённые в **Полную версию**, представляют собой **перерисованные и заново отрендеренные в высоком разрешении 2K / 4K изображения** для современных экранов. Права на оригинальные визуальные концепции, названия и товарные знаки операционных систем принадлежат соответствующим правообладателям (**Microsoft**, **Apple**, **Canonical** и др.); материалы представлены исключительно в некоммерческих ознакомительных целях.
+Все классические обои, включённые в **Полную версию**, представляют собой **перерисованные и заново отрендеренные в высоком разрешении 2K / 4K изображения** для современных экранов. Права на оригинальные визуальные концепции, названия и товарные знаки операционных систем принадлежат **Microsoft Corporation**; материалы представлены исключительно в некоммерческих ознакомительных целях.
 
 ---
 

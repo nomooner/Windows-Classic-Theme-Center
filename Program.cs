@@ -109,10 +109,10 @@ namespace RetroThemeCenter
         static readonly string UserDwmLangTemplatesDir = System.IO.Path.Combine(AppRoot, "DwmLangTemplates");
 #if NO_WALLPAPERS
         static readonly bool BundleWallpapers = false;
-        static readonly string PayloadMarker = System.IO.Path.Combine(AppRoot, "payload_nowp_v12.txt");
+        static readonly string PayloadMarker = System.IO.Path.Combine(AppRoot, "payload_nowp_v13.txt");
 #else
         static readonly bool BundleWallpapers = true;
-        static readonly string PayloadMarker = System.IO.Path.Combine(AppRoot, "payload_clean_v12.txt");
+        static readonly string PayloadMarker = System.IO.Path.Combine(AppRoot, "payload_clean_v13.txt");
 #endif
         static readonly string OrigWallpaperPrefFile = System.IO.Path.Combine(AppRoot, "native_wallpaper.txt");
 
@@ -124,7 +124,7 @@ namespace RetroThemeCenter
         static readonly string LiveProgressFile = System.IO.Path.Combine(AppRoot, "live_progress.txt");
         static readonly string StagingUpdatesDir = System.IO.Path.Combine(AppRoot, "UpdatesStaging");
 
-        const string CurrentAppReleaseTag = "1.0.5";
+        const string CurrentAppReleaseTag = "1.0.0";
         const string ProjectGitHubRepo = "nomooner/Windows-Classic-Theme-Center";
         const string ProjectRepoUrl = "https://github.com/nomooner/Windows-Classic-Theme-Center";
         const string ProjectReleasesUrl = "https://github.com/nomooner/Windows-Classic-Theme-Center/releases";
@@ -262,8 +262,8 @@ namespace RetroThemeCenter
                         if (osLangDlls < 9) throw new Exception("Self-test failed: Expected >= 9 Open-Shell language DLLs, found " + osLangDlls);
                         if (!hasDwmGui || !hasDwmHost || !hasDwmExt || !hasDwmIni)
                             throw new Exception("Self-test failed: DWMBlurGlass core binaries or tuned config missing in payload.");
-                        if (BundleWallpapers && wpCount < 30)
-                            throw new Exception("Self-test failed: Expected >= 30 wallpapers in Full edition, found " + wpCount);
+                        if (BundleWallpapers && wpCount < 24)
+                            throw new Exception("Self-test failed: Expected >= 24 Windows wallpapers in Full edition, found " + wpCount);
                     }
                 }
                 return 0;
@@ -315,8 +315,14 @@ namespace RetroThemeCenter
                         string oldW81Base = System.IO.Path.Combine(RetroBarData, @"BaseThemes\Windows 8.1 Metro.xaml");
                         if (File.Exists(oldW81Base)) File.Delete(oldW81Base);
 
-                        string oldCli = System.IO.Path.Combine(WallpapersDir, @"Linux-CLI\Linux_CLI_CheatSheet_2K.png");
-                        if (File.Exists(oldCli)) File.Delete(oldCli);
+                        foreach (string deprecatedWpDir in new[] { "Linux-CLI", "Ubuntu", "macOS" })
+                        {
+                            string oldDir = System.IO.Path.Combine(WallpapersDir, deprecatedWpDir);
+                            if (Directory.Exists(oldDir))
+                            {
+                                try { Directory.Delete(oldDir, true); } catch { }
+                            }
+                        }
 
                         if (Directory.Exists(OpenShellAppDir))
                         {
@@ -1206,8 +1212,43 @@ namespace RetroThemeCenter
                 {
                     string xml = p.StandardOutput.ReadToEnd();
                     p.WaitForExit(3000);
-                    if (p.ExitCode != 0) return false;
-                    return xml.IndexOf("<Enabled>true</Enabled>", StringComparison.OrdinalIgnoreCase) >= 0;
+                    if (p.ExitCode != 0 || string.IsNullOrWhiteSpace(xml)) return false;
+
+                    // Windows Task Scheduler omits <Enabled>true</Enabled> by default and only emits <Enabled>false</Enabled> when disabled.
+                    try
+                    {
+                        var doc = new System.Xml.XmlDocument();
+                        doc.LoadXml(xml);
+                        var nsm = new System.Xml.XmlNamespaceManager(doc.NameTable);
+                        string ns = doc.DocumentElement != null ? doc.DocumentElement.NamespaceURI : "";
+                        if (!string.IsNullOrEmpty(ns)) nsm.AddNamespace("t", ns);
+                        string prefix = string.IsNullOrEmpty(ns) ? "" : "t:";
+
+                        var settingsEnabled = doc.SelectSingleNode("//" + prefix + "Settings/" + prefix + "Enabled", nsm);
+                        if (settingsEnabled != null && settingsEnabled.InnerText.Trim().Equals("false", StringComparison.OrdinalIgnoreCase))
+                            return false;
+
+                        var triggers = doc.SelectNodes("//" + prefix + "Triggers/*", nsm);
+                        if (triggers != null && triggers.Count > 0)
+                        {
+                            bool anyTriggerEnabled = false;
+                            foreach (System.Xml.XmlNode tr in triggers)
+                            {
+                                var trEn = tr.SelectSingleNode(prefix + "Enabled", nsm);
+                                if (trEn == null || !trEn.InnerText.Trim().Equals("false", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    anyTriggerEnabled = true;
+                                    break;
+                                }
+                            }
+                            if (!anyTriggerEnabled) return false;
+                        }
+                        return true;
+                    }
+                    catch
+                    {
+                        return xml.IndexOf("<Enabled>false</Enabled>", StringComparison.OrdinalIgnoreCase) < 0;
+                    }
                 }
             }
             catch { return false; }
@@ -1267,7 +1308,7 @@ namespace RetroThemeCenter
                 int code = RunHiddenCode("schtasks.exe", "/Change /TN \"\\DWMBlurGlass_Extend\" /ENABLE");
                 if (code != 0 && File.Exists(DwmHostExe))
                 {
-                    string tr = "cmd.exe /c \\\"\\\"" + DwmHostExe + "\\\" runhost\\\"";
+                    string tr = "\\\"" + DwmHostExe + "\\\" runhost";
                     RunHiddenCode("schtasks.exe", "/Create /TN \"\\DWMBlurGlass_Extend\" /TR \"" + tr + "\" /SC ONLOGON /RL HIGHEST /F");
                 }
             }
@@ -4009,10 +4050,6 @@ namespace RetroThemeCenter
                     string parent = new DirectoryInfo(System.IO.Path.GetDirectoryName(f)).Name;
                     string baseName = System.IO.Path.GetFileNameWithoutExtension(f);
                     string friendly = baseName.Replace('_', ' ');
-                    if (baseName.Equals("Linux_CLI_Black_White_2K", StringComparison.OrdinalIgnoreCase))
-                        friendly = t.WpCliBlackWhite;
-                    else if (baseName.Equals("Linux_CLI_Ubuntu_Aubergine_2K", StringComparison.OrdinalIgnoreCase))
-                        friendly = t.WpCliUbuntu;
                     string label = parent + " / " + friendly;
                     wpItems.Add(Tuple.Create(parent, label, f));
                     if (!wpCats.Contains(parent)) wpCats.Add(parent);

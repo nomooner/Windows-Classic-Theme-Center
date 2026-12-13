@@ -27,16 +27,17 @@ Un centre tout-en-un pour **Windows 10 / Windows 11 (x64)** restaurant fidèleme
 
 ### 2. Aperçu du menu Démarrer et de la barre des tâches
 
-| **Windows Vista Aero** *(Aurora 2K + Orbe & menu Aero Glass)* | **Windows 7 Aero** *(Harmony 2K + Horloge 2 lignes & Aperçu)* |
-| :---: | :---: |
-| ![Windows Vista Aero](screenshots/theme_vista_aero.jpg) | ![Windows 7 Aero](screenshots/theme_win7_aero.jpg) |
-| **Windows XP Bleu Luna** *(Bliss 2K + Bouton Démarrer vert)* | **Windows Server 2003 Argent** *(Barre & menu titane brossé)* |
-| ![Windows XP Luna Blue](screenshots/theme_winxp_luna.jpg) | ![Windows Server 2003 Silver](screenshots/theme_win2003_silver.jpg) |
-
-<p align="center">
-  <b>Windows 98 Classique</b> <i>(Barre Lancement rapide 3D & menu classique à une colonne)</i><br/>
-  <img src="screenshots/theme_win98_classic.jpg" width="82%" alt="Windows 98 Classic"/>
-</p>
+| **Windows Vista Aero** | **Windows 7 Aero** | **Windows Vista Basic** |
+| :---: | :---: | :---: |
+| ![Windows Vista Aero](screenshots/theme_vista_aero.jpg) | ![Windows 7 Aero](screenshots/theme_win7_aero.jpg) | ![Windows Vista Basic](screenshots/theme_vista_basic.jpg) |
+| **Windows Longhorn 4074** | **Windows 8.1 Metro** | **Windows XP Luna Blue** |
+| ![Windows Longhorn 4074](screenshots/theme_longhorn_4074.jpg) | ![Windows 8.1 Metro](screenshots/theme_win81_metro.jpg) | ![Windows XP Luna Blue](screenshots/theme_winxp_luna.jpg) |
+| **Windows XP Olive Green** | **Windows XP Metallic Silver** | **Windows XP Royale** |
+| ![Windows XP Olive Green](screenshots/theme_winxp_olive.jpg) | ![Windows XP Metallic Silver](screenshots/theme_winxp_silver.jpg) | ![Windows XP Royale](screenshots/theme_winxp_royale.jpg) |
+| **Windows XP Zune / Noir** | **Windows Server 2003 Silver** | **Windows 2000 Professional** |
+| ![Windows XP Zune / Noir](screenshots/theme_winxp_zune.jpg) | ![Windows Server 2003 Silver](screenshots/theme_win2003_silver.jpg) | ![Windows 2000 Professional](screenshots/theme_win2000_pro.jpg) |
+| **Windows Me (Millennium)** | **Windows 98 Classic** | **Windows 95 Classic** |
+| ![Windows Me](screenshots/theme_winme_classic.jpg) | ![Windows 98 Classic](screenshots/theme_win98_classic.jpg) | ![Windows 95 Classic](screenshots/theme_win95_classic.jpg) |
 
 ---
 
@@ -44,7 +45,7 @@ Un centre tout-en-un pour **Windows 10 / Windows 11 (x64)** restaurant fidèleme
 
 | Format | Fichier Release | Description |
 | :--- | :--- | :--- |
-| **Portable Complète (`.exe`)** | `WindowsClassicThemeCenter_Full_x64.exe` | Fichier unique sans installation incluant les 15 thèmes, 3 moteurs, 10 langues et **38 fonds d'écran HD 2K/4K re-rendus**. |
+| **Portable Complète (`.exe`)** | `WindowsClassicThemeCenter_Full_x64.exe` | Fichier unique sans installation incluant les 15 thèmes, 3 moteurs, 10 langues et **26 fonds d'écran HD 2K/4K re-rendus**. |
 | **Portable Légère (`.exe`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.exe` | Édition légère (~20 Mo) sans fonds d'écran intégrés, conservant votre fond d'écran actuel. |
 | **Installateur Complet (`.msi`)** | `WindowsClassicThemeCenter_Full_x64.msi` | Installateur Windows standard (raccourcis Démarrer/Bureau, mise à niveau transparente et désinstallation propre). |
 | **Installateur Léger (`.msi`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.msi` | Installateur Windows standard (`.msi`) — Édition légère sans fonds d'écran. |
@@ -102,7 +103,7 @@ flowchart TD
 
 ## 🎨 Droits d'auteur des fonds d'écran HD re-rendus
 
-Tous les fonds d'écran inclus dans l'**Édition complète** sont des **images haute définition 2K / 4K redessinées et re-rendues** pour les écrans modernes. Les concepts visuels originaux ainsi que les marques et droits d'auteur appartiennent aux éditeurs des systèmes d'exploitation respectifs (**Microsoft**, **Apple**, **Canonical**, etc.), fournis uniquement à titre d'hommage non commercial.
+Tous les fonds d'écran inclus dans l'**Édition complète** sont des **images haute définition 2K / 4K redessinées et re-rendues** pour les écrans modernes. Les concepts visuels originaux ainsi que les marques et droits d'auteur appartiennent à **Microsoft Corporation**, fournis uniquement à titre d'hommage non commercial.
 
 ---
 

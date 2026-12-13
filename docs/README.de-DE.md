@@ -27,16 +27,17 @@ Ein All-in-One-Themencenter ohne Vorab-Abhängigkeiten für **Windows 10 / Windo
 
 ### 2. Klassische Startmenü- & Taskleisten-Beispiele
 
-| **Windows Vista Aero** *(Aurora 2K + Aero-Glaskugel & Menü)* | **Windows 7 Aero** *(Harmony 2K + 2-zeilige Uhr & Aero Peek)* |
-| :---: | :---: |
-| ![Windows Vista Aero](screenshots/theme_vista_aero.jpg) | ![Windows 7 Aero](screenshots/theme_win7_aero.jpg) |
-| **Windows XP Luna Blau** *(Bliss 2K + Grüner Startknopf)* | **Windows Server 2003 Silber** *(Gebürstetes Titansilber)* |
-| ![Windows XP Luna Blue](screenshots/theme_winxp_luna.jpg) | ![Windows Server 2003 Silver](screenshots/theme_win2003_silver.jpg) |
-
-<p align="center">
-  <b>Windows 98 Klassisch</b> <i>(3D-Schnellstartleiste & einspaltiges klassisches Startmenü)</i><br/>
-  <img src="screenshots/theme_win98_classic.jpg" width="82%" alt="Windows 98 Classic"/>
-</p>
+| **Windows Vista Aero** | **Windows 7 Aero** | **Windows Vista Basic** |
+| :---: | :---: | :---: |
+| ![Windows Vista Aero](screenshots/theme_vista_aero.jpg) | ![Windows 7 Aero](screenshots/theme_win7_aero.jpg) | ![Windows Vista Basic](screenshots/theme_vista_basic.jpg) |
+| **Windows Longhorn 4074** | **Windows 8.1 Metro** | **Windows XP Luna Blue** |
+| ![Windows Longhorn 4074](screenshots/theme_longhorn_4074.jpg) | ![Windows 8.1 Metro](screenshots/theme_win81_metro.jpg) | ![Windows XP Luna Blue](screenshots/theme_winxp_luna.jpg) |
+| **Windows XP Olive Green** | **Windows XP Metallic Silver** | **Windows XP Royale** |
+| ![Windows XP Olive Green](screenshots/theme_winxp_olive.jpg) | ![Windows XP Metallic Silver](screenshots/theme_winxp_silver.jpg) | ![Windows XP Royale](screenshots/theme_winxp_royale.jpg) |
+| **Windows XP Zune / Noir** | **Windows Server 2003 Silver** | **Windows 2000 Professional** |
+| ![Windows XP Zune / Noir](screenshots/theme_winxp_zune.jpg) | ![Windows Server 2003 Silver](screenshots/theme_win2003_silver.jpg) | ![Windows 2000 Professional](screenshots/theme_win2000_pro.jpg) |
+| **Windows Me (Millennium)** | **Windows 98 Classic** | **Windows 95 Classic** |
+| ![Windows Me](screenshots/theme_winme_classic.jpg) | ![Windows 98 Classic](screenshots/theme_win98_classic.jpg) | ![Windows 95 Classic](screenshots/theme_win95_classic.jpg) |
 
 ---
 
@@ -44,8 +45,8 @@ Ein All-in-One-Themencenter ohne Vorab-Abhängigkeiten für **Windows 10 / Windo
 
 | Pakettyp | Dateiname in Releases | Beschreibung |
 | :--- | :--- | :--- |
-| **Vollversion Portabel (`.exe`)** | `WindowsClassicThemeCenter_Full_x64.exe` | Portables Einzeldatei-Programm mit allen 15 Themen, 3 Kern-Engines, 10 Sprachen & **38 neu gerenderten 2K/4K-Hintergründen**. |
-| **Lite-Version Portabel (`.exe`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.exe` | Kompakte Version (~20 MB) ohne Hintergrundbilder — behält Ihr aktuelles Hintergrundbild bei. |
+| **Vollversion Portabel (`.exe`)** | `WindowsClassicThemeCenter_Full_x64.exe` | Portables Einzeldatei-Programm mit allen 15 Themen, 3 Kern-Engines, 10 Sprachen & **26 neu gerenderten 2K/4K-Hintergründen**. |
+| **Lite-Version Portabel (`.exe`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.exe` | Kompakte Version (~16 MB) ohne Hintergrundbilder — behält Ihr aktuelles Hintergrundbild bei. |
 | **Vollversion Installer (`.msi`)** | `WindowsClassicThemeCenter_Full_x64.msi` | Standard-Windows-Installer (Startmenü-/Desktop-Verknüpfungen, nahtloses Upgrade & saubere Deinstallation). |
 | **Lite-Version Installer (`.msi`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.msi` | Standard-Windows-Installer (`.msi`) — Lite-Edition ohne Hintergrundbilder. |
 
@@ -102,7 +103,7 @@ flowchart TD
 
 ## 🎨 Hinweis zu neu gerenderten Hintergrundbildern & Urheberrecht
 
-Alle in der **Vollversion** enthaltenen klassischen Hintergrundbilder sind für moderne hochauflösende 2K/4K-Bildschirme **neu gezeichnete und neu gerenderte HD-Grafiken**. Die ursprünglichen Bildkonzepte sowie sämtliche Betriebssystem-Marken- und Urheberrechte liegen bei den jeweiligen Rechteinhabern (**Microsoft**, **Apple**, **Canonical** usw.) und dienen ausschließlich nichtkommerziellen Nostalgie- und Bildungszwecken.
+Alle in der **Vollversion** enthaltenen klassischen Hintergrundbilder sind für moderne hochauflösende 2K/4K-Bildschirme **neu gezeichnete und neu gerenderte HD-Grafiken**. Die ursprünglichen Bildkonzepte sowie sämtliche Betriebssystem-Marken- und Urheberrechte liegen bei **Microsoft Corporation** und dienen ausschließlich nichtkommerziellen Nostalgie- und Bildungszwecken.
 
 ---
 

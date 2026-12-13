@@ -25,18 +25,19 @@
 ### 1. 主程序界面与多语言自适应
 ![主程序界面总览](screenshots/app_overview.jpg)
 
-### 2. 代表性经典主题（开始菜单 + 任务栏）式样
+### 2. 全部 15 款经典主题（纯净英文开始菜单 + 任务栏）预览
 
-| **Windows Vista Aero** *(极光 2K + 黑曜毛玻璃圆球与菜单)* | **Windows 7 Aero** *(Harmony 2K + 双行时钟与桌面预览)* |
-| :---: | :---: |
-| ![Windows Vista Aero](screenshots/theme_vista_aero.jpg) | ![Windows 7 Aero](screenshots/theme_win7_aero.jpg) |
-| **Windows XP 经典蓝 (Luna Blue)** *(Bliss 2K + 绿色开始与双栏蓝菜单)* | **Windows Server 2003 经典银色** *(拉丝钛银任务栏与金属银菜单)* |
-| ![Windows XP Luna Blue](screenshots/theme_winxp_luna.jpg) | ![Windows Server 2003 Silver](screenshots/theme_win2003_silver.jpg) |
-
-<p align="center">
-  <b>Windows 98 怀旧经典</b> <i>(3D 立体快速启动任务栏与竖排单栏开始菜单)</i><br/>
-  <img src="screenshots/theme_win98_classic.jpg" width="82%" alt="Windows 98 Classic"/>
-</p>
+| **Windows Vista Aero** | **Windows 7 Aero** | **Windows Vista Basic** |
+| :---: | :---: | :---: |
+| ![Windows Vista Aero](screenshots/theme_vista_aero.jpg) | ![Windows 7 Aero](screenshots/theme_win7_aero.jpg) | ![Windows Vista Basic](screenshots/theme_vista_basic.jpg) |
+| **Windows Longhorn 4074** | **Windows 8.1 Metro** | **Windows XP Luna Blue** |
+| ![Windows Longhorn 4074](screenshots/theme_longhorn_4074.jpg) | ![Windows 8.1 Metro](screenshots/theme_win81_metro.jpg) | ![Windows XP Luna Blue](screenshots/theme_winxp_luna.jpg) |
+| **Windows XP Olive Green** | **Windows XP Metallic Silver** | **Windows XP Royale** |
+| ![Windows XP Olive Green](screenshots/theme_winxp_olive.jpg) | ![Windows XP Metallic Silver](screenshots/theme_winxp_silver.jpg) | ![Windows XP Royale](screenshots/theme_winxp_royale.jpg) |
+| **Windows XP Zune / Noir** | **Windows Server 2003 Silver** | **Windows 2000 Professional** |
+| ![Windows XP Zune / Noir](screenshots/theme_winxp_zune.jpg) | ![Windows Server 2003 Silver](screenshots/theme_win2003_silver.jpg) | ![Windows 2000 Professional](screenshots/theme_win2000_pro.jpg) |
+| **Windows Me (Millennium)** | **Windows 98 Classic** | **Windows 95 Classic** |
+| ![Windows Me](screenshots/theme_winme_classic.jpg) | ![Windows 98 Classic](screenshots/theme_win98_classic.jpg) | ![Windows 95 Classic](screenshots/theme_win95_classic.jpg) |
 
 ---
 
@@ -46,8 +47,8 @@
 
 | 包体类型 | 发布文件名 | 适用说明 |
 | :--- | :--- | :--- |
-| **完整便携版 (`.exe`)** | `WindowsClassicThemeCenter_Full_x64.exe` | 单文件绿色免安装，内置全部 15 款主题、三大核心引擎、10 国语言包及 **38 张 2K/4K 高清重绘经典壁纸**。 |
-| **无壁纸便携版 (`.exe`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.exe` | 体积精简（约 20 MB），包含全部 15 款主题与毛玻璃功能，切换主题时**保留您当前的系统壁纸**。 |
+| **完整便携版 (`.exe`)** | `WindowsClassicThemeCenter_Full_x64.exe` | 单文件绿色免安装，内置全部 15 款主题、三大核心引擎、10 国语言包及 **26 张 2K/4K 高清重绘经典壁纸**。 |
+| **无壁纸便携版 (`.exe`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.exe` | 体积精简（约 16 MB），包含全部 15 款主题与毛玻璃功能，切换主题时**保留您当前的系统壁纸**。 |
 | **完整安装版 (`.msi`)** | `WindowsClassicThemeCenter_Full_x64.msi` | 标准 Windows Installer 安装包（自动配置开始菜单/桌面快捷方式、支持版本无缝覆盖升级与控制面板标准卸载）——完整带壁纸版。 |
 | **无壁纸安装版 (`.msi`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.msi` | 标准 Windows Installer (`.msi`) 安装包——无壁纸精简版。 |
 
@@ -106,7 +107,7 @@ flowchart TD
 
 ## 🎨 壁纸高清重绘与版权归属说明
 
-完整版（Full Edition）中所收录的经典风格壁纸，均为针对现代 2K / 4K 高分屏**重绘渲染的高清重制图片**；其原始视觉设计构想、操作系统名称及相关商标/视觉版权均归各操作系统原版权方（包括 **Microsoft**、**Apple**、**Canonical** 等）所有。本项目仅用于非商业性质的经典桌面怀旧学习与美化交流；如您希望完全使用个人壁纸，请选用无壁纸精简版。
+完整版（Full Edition）中所收录的经典风格壁纸，均为针对现代 2K / 4K 高分屏**重绘渲染的高清重制图片**；其原始视觉设计构想、操作系统名称及相关商标/视觉版权均归**Microsoft Corporation**所有。本项目仅用于非商业性质的经典桌面怀旧学习与美化交流；如您希望完全使用个人壁纸，请选用无壁纸精简版。
 
 ---
 

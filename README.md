@@ -25,18 +25,19 @@ An all-in-one, zero-dependency **Windows 10 / Windows 11 (x64)** classic desktop
 ### 1. Application UI & 10-Language Auto-Adaptation
 ![Application UI Overview](docs/screenshots/app_overview.jpg)
 
-### 2. Classic Start Menu & Taskbar Showcases
+### 2. All 15 Classic Windows Themes (Clean English Start Menu & Taskbar)
 
-| **Windows Vista Aero** *(Aurora 2K + Aero Glass Orb & Menu)* | **Windows 7 Aero** *(Harmony 2K + Superbar 2-Line Clock & Peek)* |
-| :---: | :---: |
-| ![Windows Vista Aero](docs/screenshots/theme_vista_aero.jpg) | ![Windows 7 Aero](docs/screenshots/theme_win7_aero.jpg) |
-| **Windows XP Luna Blue** *(Bliss 2K + Green Start & 2-Column Luna)* | **Windows Server 2003 Silver** *(Brushed Titanium-Silver Bar & Menu)* |
-| ![Windows XP Luna Blue](docs/screenshots/theme_winxp_luna.jpg) | ![Windows Server 2003 Silver](docs/screenshots/theme_win2003_silver.jpg) |
-
-<p align="center">
-  <b>Windows 98 Classic</b> <i>(3D Beveled Quick Launch Taskbar & Single-Column Classic Menu)</i><br/>
-  <img src="docs/screenshots/theme_win98_classic.jpg" width="82%" alt="Windows 98 Classic"/>
-</p>
+| **Windows Vista Aero** | **Windows 7 Aero** | **Windows Vista Basic** |
+| :---: | :---: | :---: |
+| ![Windows Vista Aero](docs/screenshots/theme_vista_aero.jpg) | ![Windows 7 Aero](docs/screenshots/theme_win7_aero.jpg) | ![Windows Vista Basic](docs/screenshots/theme_vista_basic.jpg) |
+| **Windows Longhorn 4074** | **Windows 8.1 Metro** | **Windows XP Luna Blue** |
+| ![Windows Longhorn 4074](docs/screenshots/theme_longhorn_4074.jpg) | ![Windows 8.1 Metro](docs/screenshots/theme_win81_metro.jpg) | ![Windows XP Luna Blue](docs/screenshots/theme_winxp_luna.jpg) |
+| **Windows XP Olive Green** | **Windows XP Metallic Silver** | **Windows XP Royale** |
+| ![Windows XP Olive Green](docs/screenshots/theme_winxp_olive.jpg) | ![Windows XP Metallic Silver](docs/screenshots/theme_winxp_silver.jpg) | ![Windows XP Royale](docs/screenshots/theme_winxp_royale.jpg) |
+| **Windows XP Zune / Noir** | **Windows Server 2003 Silver** | **Windows 2000 Professional** |
+| ![Windows XP Zune / Noir](docs/screenshots/theme_winxp_zune.jpg) | ![Windows Server 2003 Silver](docs/screenshots/theme_win2003_silver.jpg) | ![Windows 2000 Professional](docs/screenshots/theme_win2000_pro.jpg) |
+| **Windows Me (Millennium)** | **Windows 98 Classic** | **Windows 95 Classic** |
+| ![Windows Me](docs/screenshots/theme_winme_classic.jpg) | ![Windows 98 Classic](docs/screenshots/theme_win98_classic.jpg) | ![Windows 95 Classic](docs/screenshots/theme_win95_classic.jpg) |
 
 ---
 
@@ -46,8 +47,8 @@ All packages are published on [**GitHub Releases**](https://github.com/nomooner/
 
 | Package Type | Release Asset Filename | Description |
 | :--- | :--- | :--- |
-| **Portable Full (`.exe`)** | `WindowsClassicThemeCenter_Full_x64.exe` | Single-file green portable edition bundling all 15 themes, 3 core engines, 10-language packs, and **38 HD 2K/4K remade wallpapers**. |
-| **Portable Lite (`.exe`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.exe` | Lightweight (~20 MB) single-file portable edition with all 15 themes & Aero Glass while **keeping your current wallpaper**. |
+| **Portable Full (`.exe`)** | `WindowsClassicThemeCenter_Full_x64.exe` | Single-file green portable edition bundling all 15 themes, 3 core engines, 10-language packs, and **26 HD 2K/4K remade wallpapers**. |
+| **Portable Lite (`.exe`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.exe` | Lightweight (~16 MB) single-file portable edition with all 15 themes & Aero Glass while **keeping your current wallpaper**. |
 | **Installer Full (`.msi`)** | `WindowsClassicThemeCenter_Full_x64.msi` | Standard Windows Installer (`Program Files` + Start Menu/Desktop shortcuts + clean uninstaller & seamless version upgrades) — Full Edition. |
 | **Installer Lite (`.msi`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.msi` | Standard Windows Installer (`.msi`) — Lightweight No-Wallpaper Edition. |
 
@@ -112,7 +113,7 @@ flowchart TD
 
 ## 🎨 Wallpaper Remake & Copyright Attribution
 
-All classic-style wallpapers bundled in the **Full Edition** are **high-definition 2K / 4K re-rendered and remade tribute graphics** adapted for modern high-DPI displays. Original visual designs, creative concepts, and operating system trademarks/copyrights belong to their respective copyright holders (including **Microsoft Corporation**, **Apple Inc.**, **Canonical Ltd.**, etc.). They are included strictly for non-commercial nostalgic and educational desktop customization. Users who prefer no bundled wallpapers may use the **Lite (No-Wallpaper) Edition**.
+All classic-style wallpapers bundled in the **Full Edition** are **high-definition 2K / 4K re-rendered and remade tribute graphics** adapted for modern high-DPI displays. Original visual designs, creative concepts, and operating system trademarks/copyrights belong to **Microsoft Corporation**. They are included strictly for non-commercial nostalgic and educational desktop customization. Users who prefer no bundled wallpapers may use the **Lite (No-Wallpaper) Edition**.
 
 ---
 

@@ -27,16 +27,17 @@ Uma central completa e sem dependências prévias para **Windows 10 / Windows 11
 
 ### 2. Exemplos de Menu Iniciar e Barra de Tarefas Clássicos
 
-| **Windows Vista Aero** *(Aurora 2K + Orbe e menu Aero Glass)* | **Windows 7 Aero** *(Harmony 2K + Relógio em 2 linhas e Peek)* |
-| :---: | :---: |
-| ![Windows Vista Aero](screenshots/theme_vista_aero.jpg) | ![Windows 7 Aero](screenshots/theme_win7_aero.jpg) |
-| **Windows XP Azul Luna** *(Bliss 2K + Botão Iniciar verde)* | **Windows Server 2003 Prata** *(Barra e menu titânio escovado)* |
-| ![Windows XP Luna Blue](screenshots/theme_winxp_luna.jpg) | ![Windows Server 2003 Silver](screenshots/theme_win2003_silver.jpg) |
-
-<p align="center">
-  <b>Windows 98 Clássico</b> <i>(Barra Inicialização Rápida 3D e menu clássico de coluna única)</i><br/>
-  <img src="screenshots/theme_win98_classic.jpg" width="82%" alt="Windows 98 Classic"/>
-</p>
+| **Windows Vista Aero** | **Windows 7 Aero** | **Windows Vista Basic** |
+| :---: | :---: | :---: |
+| ![Windows Vista Aero](screenshots/theme_vista_aero.jpg) | ![Windows 7 Aero](screenshots/theme_win7_aero.jpg) | ![Windows Vista Basic](screenshots/theme_vista_basic.jpg) |
+| **Windows Longhorn 4074** | **Windows 8.1 Metro** | **Windows XP Luna Blue** |
+| ![Windows Longhorn 4074](screenshots/theme_longhorn_4074.jpg) | ![Windows 8.1 Metro](screenshots/theme_win81_metro.jpg) | ![Windows XP Luna Blue](screenshots/theme_winxp_luna.jpg) |
+| **Windows XP Olive Green** | **Windows XP Metallic Silver** | **Windows XP Royale** |
+| ![Windows XP Olive Green](screenshots/theme_winxp_olive.jpg) | ![Windows XP Metallic Silver](screenshots/theme_winxp_silver.jpg) | ![Windows XP Royale](screenshots/theme_winxp_royale.jpg) |
+| **Windows XP Zune / Noir** | **Windows Server 2003 Silver** | **Windows 2000 Professional** |
+| ![Windows XP Zune / Noir](screenshots/theme_winxp_zune.jpg) | ![Windows Server 2003 Silver](screenshots/theme_win2003_silver.jpg) | ![Windows 2000 Professional](screenshots/theme_win2000_pro.jpg) |
+| **Windows Me (Millennium)** | **Windows 98 Classic** | **Windows 95 Classic** |
+| ![Windows Me](screenshots/theme_winme_classic.jpg) | ![Windows 98 Classic](screenshots/theme_win98_classic.jpg) | ![Windows 95 Classic](screenshots/theme_win95_classic.jpg) |
 
 ---
 
@@ -44,8 +45,8 @@ Uma central completa e sem dependências prévias para **Windows 10 / Windows 11
 
 | Tipo de Pacote | Arquivo em Releases | Descrição |
 | :--- | :--- | :--- |
-| **Portátil Completa (`.exe`)** | `WindowsClassicThemeCenter_Full_x64.exe` | Executável único sem instalação com os 15 temas, 3 motores, 10 idiomas e **38 papéis de parede HD 2K/4K re-renderizados**. |
-| **Portátil Leve (`.exe`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.exe` | Edição leve (~20 MB) sem papéis de parede integrados; mantém seu papel de parede atual. |
+| **Portátil Completa (`.exe`)** | `WindowsClassicThemeCenter_Full_x64.exe` | Executável único sem instalação com os 15 temas, 3 motores, 10 idiomas e **26 papéis de parede HD 2K/4K re-renderizados**. |
+| **Portátil Leve (`.exe`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.exe` | Edição leve (~16 MB) sem papéis de parede integrados; mantém seu papel de parede atual. |
 | **Instalador Completo (`.msi`)** | `WindowsClassicThemeCenter_Full_x64.msi` | Instalador padrão do Windows (atalhos no Menu Iniciar/Área de Trabalho, atualização direta e desinstalação limpa). |
 | **Instalador Leve (`.msi`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.msi` | Instalador padrão do Windows (`.msi`) — Edição leve sem papéis de parede. |
 
@@ -102,7 +103,7 @@ flowchart TD
 
 ## 🎨 Direitos Autorais dos Papéis de Parede HD Re-renderizados
 
-Todos os papéis de parede clássicos incluídos na **Edição Completa** são **imagens em alta definição 2K / 4K redesenhadas e re-renderizadas** para monitores modernos. Os conceitos visuais originais, marcas registradas e direitos autorais pertencem aos respectivos detentores de direitos de cada sistema operacional (**Microsoft**, **Apple**, **Canonical**, etc.), sendo disponibilizados exclusivamente para fins nostálgicos e educacionais sem fins lucrativos.
+Todos os papéis de parede clássicos incluídos na **Edição Completa** são **imagens em alta definição 2K / 4K redesenhadas e re-renderizadas** para monitores modernos. Os conceitos visuais originais, marcas registradas e direitos autorais pertencem à **Microsoft Corporation**, sendo disponibilizados exclusivamente para fins nostálgicos e educacionais sem fins lucrativos.
 
 ---
 

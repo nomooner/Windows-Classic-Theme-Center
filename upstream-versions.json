@@ -1,6 +1,6 @@
 {
-  "appVersion": "1.0.5",
-  "payloadGeneration": 12,
+  "appVersion": "1.0.0",
+  "payloadGeneration": 13,
   "retroBarTag": "v1.22.122",
   "openShellTag": "v4.4.198",
   "dwmBlurGlassTag": "2.3.2b3"

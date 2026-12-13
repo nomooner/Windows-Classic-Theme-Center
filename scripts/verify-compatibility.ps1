@@ -100,9 +100,9 @@ if (-not [string]::IsNullOrEmpty($DistDir)) {
     $fullMsi = Join-Path $DistDir "WindowsClassicThemeCenter_Full_x64.msi"
     $liteMsi = Join-Path $DistDir "WindowsClassicThemeCenter_Lite_NoWallpapers_x64.msi"
 
-    Assert-FileHeader $fullExe $MZ  45000000 "Built Full EXE"
+    Assert-FileHeader $fullExe $MZ  25000000 "Built Full EXE"
     Assert-FileHeader $liteExe $MZ  12000000 "Built Lite EXE"
-    Assert-FileHeader $fullMsi $MSI 45000000 "Built Full MSI"
+    Assert-FileHeader $fullMsi $MSI 25000000 "Built Full MSI"
     Assert-FileHeader $liteMsi $MSI 12000000 "Built Lite MSI"
 
     foreach ($exePath in @($fullExe, $liteExe)) {

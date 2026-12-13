@@ -27,16 +27,17 @@ Un centro todo en uno sin dependencias previas para **Windows 10 / Windows 11 (x
 
 ### 2. Ejemplos de Menú Inicio y Barra de tareas clásicos
 
-| **Windows Vista Aero** *(Aurora 2K + Orbe y menú Aero Glass)* | **Windows 7 Aero** *(Harmony 2K + Reloj de 2 líneas y Aero Peek)* |
-| :---: | :---: |
-| ![Windows Vista Aero](screenshots/theme_vista_aero.jpg) | ![Windows 7 Aero](screenshots/theme_win7_aero.jpg) |
-| **Windows XP Azul Luna** *(Bliss 2K + Botón Inicio verde)* | **Windows Server 2003 Plata** *(Barra y menú titanio cepillado)* |
-| ![Windows XP Luna Blue](screenshots/theme_winxp_luna.jpg) | ![Windows Server 2003 Silver](screenshots/theme_win2003_silver.jpg) |
-
-<p align="center">
-  <b>Windows 98 Clásico</b> <i>(Barra Inicio rápido 3D y menú clásico de una columna)</i><br/>
-  <img src="screenshots/theme_win98_classic.jpg" width="82%" alt="Windows 98 Classic"/>
-</p>
+| **Windows Vista Aero** | **Windows 7 Aero** | **Windows Vista Basic** |
+| :---: | :---: | :---: |
+| ![Windows Vista Aero](screenshots/theme_vista_aero.jpg) | ![Windows 7 Aero](screenshots/theme_win7_aero.jpg) | ![Windows Vista Basic](screenshots/theme_vista_basic.jpg) |
+| **Windows Longhorn 4074** | **Windows 8.1 Metro** | **Windows XP Luna Blue** |
+| ![Windows Longhorn 4074](screenshots/theme_longhorn_4074.jpg) | ![Windows 8.1 Metro](screenshots/theme_win81_metro.jpg) | ![Windows XP Luna Blue](screenshots/theme_winxp_luna.jpg) |
+| **Windows XP Olive Green** | **Windows XP Metallic Silver** | **Windows XP Royale** |
+| ![Windows XP Olive Green](screenshots/theme_winxp_olive.jpg) | ![Windows XP Metallic Silver](screenshots/theme_winxp_silver.jpg) | ![Windows XP Royale](screenshots/theme_winxp_royale.jpg) |
+| **Windows XP Zune / Noir** | **Windows Server 2003 Silver** | **Windows 2000 Professional** |
+| ![Windows XP Zune / Noir](screenshots/theme_winxp_zune.jpg) | ![Windows Server 2003 Silver](screenshots/theme_win2003_silver.jpg) | ![Windows 2000 Professional](screenshots/theme_win2000_pro.jpg) |
+| **Windows Me (Millennium)** | **Windows 98 Classic** | **Windows 95 Classic** |
+| ![Windows Me](screenshots/theme_winme_classic.jpg) | ![Windows 98 Classic](screenshots/theme_win98_classic.jpg) | ![Windows 95 Classic](screenshots/theme_win95_classic.jpg) |
 
 ---
 
@@ -44,8 +45,8 @@ Un centro todo en uno sin dependencias previas para **Windows 10 / Windows 11 (x
 
 | Tipo de paquete | Archivo en Releases | Descripción |
 | :--- | :--- | :--- |
-| **Portátil Completa (`.exe`)** | `WindowsClassicThemeCenter_Full_x64.exe` | Ejecutable único sin instalación con los 15 temas, 3 motores, 10 idiomas y **38 fondos HD 2K/4K re-renderizados**. |
-| **Portátil Ligera (`.exe`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.exe` | Edición ligera (~20 MB) sin fondos incluidos; conserva su fondo de escritorio actual. |
+| **Portátil Completa (`.exe`)** | `WindowsClassicThemeCenter_Full_x64.exe` | Ejecutable único sin instalación con los 15 temas, 3 motores, 10 idiomas y **26 fondos HD 2K/4K re-renderizados**. |
+| **Portátil Ligera (`.exe`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.exe` | Edición ligera (~16 MB) sin fondos incluidos; conserva su fondo de escritorio actual. |
 | **Instalador Completo (`.msi`)** | `WindowsClassicThemeCenter_Full_x64.msi` | Instalador estándar de Windows (accesos directos en Inicio/Escritorio, actualización directa y desinstalación limpia). |
 | **Instalador Ligero (`.msi`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.msi` | Instalador estándar de Windows (`.msi`) — Edición ligera sin fondos. |
 
@@ -102,7 +103,7 @@ flowchart TD
 
 ## 🎨 Aviso sobre fondos HD re-renderizados y derechos de autor
 
-Todos los fondos de estilo clásico incluidos en la **Edición Completa** son **imágenes HD 2K / 4K redibujadas y re-renderizadas** para monitores modernos de alta densidad. Los diseños visuales originales, marcas comerciales y derechos de autor pertenecen a los titulares de cada sistema operativo (**Microsoft**, **Apple**, **Canonical**, etc.), incluyéndose exclusivamente con fines educativos y nostálgicos sin ánimo de lucro.
+Todos los fondos de estilo clásico incluidos en la **Edición Completa** son **imágenes HD 2K / 4K redibujadas y re-renderizadas** para monitores modernos de alta densidad. Los diseños visuales originales, marcas comerciales y derechos de autor pertenecen a **Microsoft Corporation**, incluyéndose exclusivamente con fines educativos y nostálgicos sin ánimo de lucro.
 
 ---
 

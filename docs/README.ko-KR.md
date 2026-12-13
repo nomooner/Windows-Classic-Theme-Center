@@ -27,16 +27,17 @@
 
 ### 2. 대표 클래식 테마 (시작 메뉴 + 작업 표시줄)
 
-| **Windows Vista Aero** *(Aurora 2K + Aero 글래스 오브 및 메뉴)* | **Windows 7 Aero** *(Harmony 2K + 2줄 시계 및 바탕 화면 보기)* |
-| :---: | :---: |
-| ![Windows Vista Aero](screenshots/theme_vista_aero.jpg) | ![Windows 7 Aero](screenshots/theme_win7_aero.jpg) |
-| **Windows XP Luna Blue** *(Bliss 2K + 초록 시작 버튼 및 2단 메뉴)* | **Windows Server 2003 Silver** *(브러시드 티타늄 실버 바 및 메뉴)* |
-| ![Windows XP Luna Blue](screenshots/theme_winxp_luna.jpg) | ![Windows Server 2003 Silver](screenshots/theme_win2003_silver.jpg) |
-
-<p align="center">
-  <b>Windows 98 Classic</b> <i>(3D 빠른 실행 작업 표시줄 및 단일 열 클래식 시작 메뉴)</i><br/>
-  <img src="screenshots/theme_win98_classic.jpg" width="82%" alt="Windows 98 Classic"/>
-</p>
+| **Windows Vista Aero** | **Windows 7 Aero** | **Windows Vista Basic** |
+| :---: | :---: | :---: |
+| ![Windows Vista Aero](screenshots/theme_vista_aero.jpg) | ![Windows 7 Aero](screenshots/theme_win7_aero.jpg) | ![Windows Vista Basic](screenshots/theme_vista_basic.jpg) |
+| **Windows Longhorn 4074** | **Windows 8.1 Metro** | **Windows XP Luna Blue** |
+| ![Windows Longhorn 4074](screenshots/theme_longhorn_4074.jpg) | ![Windows 8.1 Metro](screenshots/theme_win81_metro.jpg) | ![Windows XP Luna Blue](screenshots/theme_winxp_luna.jpg) |
+| **Windows XP Olive Green** | **Windows XP Metallic Silver** | **Windows XP Royale** |
+| ![Windows XP Olive Green](screenshots/theme_winxp_olive.jpg) | ![Windows XP Metallic Silver](screenshots/theme_winxp_silver.jpg) | ![Windows XP Royale](screenshots/theme_winxp_royale.jpg) |
+| **Windows XP Zune / Noir** | **Windows Server 2003 Silver** | **Windows 2000 Professional** |
+| ![Windows XP Zune / Noir](screenshots/theme_winxp_zune.jpg) | ![Windows Server 2003 Silver](screenshots/theme_win2003_silver.jpg) | ![Windows 2000 Professional](screenshots/theme_win2000_pro.jpg) |
+| **Windows Me (Millennium)** | **Windows 98 Classic** | **Windows 95 Classic** |
+| ![Windows Me](screenshots/theme_winme_classic.jpg) | ![Windows 98 Classic](screenshots/theme_win98_classic.jpg) | ![Windows 95 Classic](screenshots/theme_win95_classic.jpg) |
 
 ---
 
@@ -44,8 +45,8 @@
 
 | 패키지 유형 | 파일 이름 | 설명 |
 | :--- | :--- | :--- |
-| **전체판 포터블 (`.exe`)** | `WindowsClassicThemeCenter_Full_x64.exe` | 무설치 단일 실행 파일 (15종 테마, 3대 엔진, 10개 국어 팩, **38장의 2K/4K 고화질 리메이크 배경화면** 포함). |
-| **경량판 포터블 (`.exe`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.exe` | 배경화면 제외 경량판 (약 20 MB). 테마 전환 시 현재 바탕화면 배경을 그대로 유지합니다. |
+| **전체판 포터블 (`.exe`)** | `WindowsClassicThemeCenter_Full_x64.exe` | 무설치 단일 실행 파일 (15종 테마, 3대 엔진, 10개 국어 팩, **26장의 2K/4K 고화질 리메이크 배경화면** 포함). |
+| **경량판 포터블 (`.exe`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.exe` | 배경화면 제외 경량판 (약 16 MB). 테마 전환 시 현재 바탕화면 배경을 그대로 유지합니다. |
 | **전체판 설치형 (`.msi`)** | `WindowsClassicThemeCenter_Full_x64.msi` | 표준 Windows Installer 패키지 (시작 메뉴/바탕화면 바로가기, 덮어쓰기 업그레이드 및 표준 제거 지원). |
 | **경량판 설치형 (`.msi`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.msi` | 표준 Windows Installer (`.msi`) 패키지 — 배경화면 제외 경량판. |
 
@@ -102,7 +103,7 @@ flowchart TD
 
 ## 🎨 배경화면 리렌더링 및 저작권 안내
 
-전체판(Full Edition)에 포함된 모든 클래식 스타일 배경화면은 현대적인 2K / 4K 고해상도 디스플레이에 맞춰 **재드로잉 및 고화질 리렌더링된 이미지**이며, 원본 시각 디자인과 각 운영체제의 상표 및 저작권은 해당 운영체제 저작권자(**Microsoft**, **Apple**, **Canonical** 등)에게 귀속됩니다. 비상업적 데스크톱 커스터마이징 및 학습 목적으로만 제공됩니다.
+전체판(Full Edition)에 포함된 모든 클래식 스타일 배경화면은 현대적인 2K / 4K 고해상도 디스플레이에 맞춰 **재드로잉 및 고화질 리렌더링된 이미지**이며, 원본 시각 디자인과 각 운영체제의 상표 및 저작권은 **Microsoft Corporation**에게 귀속됩니다. 비상업적 데스크톱 커스터마이징 및 학습 목적으로만 제공됩니다.
 
 ---
 
