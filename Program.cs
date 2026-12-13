@@ -124,7 +124,7 @@ namespace RetroThemeCenter
         static readonly string LiveProgressFile = System.IO.Path.Combine(AppRoot, "live_progress.txt");
         static readonly string StagingUpdatesDir = System.IO.Path.Combine(AppRoot, "UpdatesStaging");
 
-        const string CurrentAppReleaseTag = "1.0.1";
+        const string CurrentAppReleaseTag = "1.0.2";
         const string ProjectGitHubRepo = "nomooner/Windows-Classic-Theme-Center";
         const string ProjectRepoUrl = "https://github.com/nomooner/Windows-Classic-Theme-Center";
         const string ProjectReleasesUrl = "https://github.com/nomooner/Windows-Classic-Theme-Center/releases";
@@ -191,6 +191,11 @@ namespace RetroThemeCenter
                     if (cmd == "--apply-staged-updates")
                     {
                         ApplyStagedAdminUpdates();
+                        return 0;
+                    }
+                    if (cmd == "--install-bundled-openshell")
+                    {
+                        InstallBundledOpenShellSilent(false);
                         return 0;
                     }
                 }
@@ -1344,9 +1349,34 @@ namespace RetroThemeCenter
             catch { }
         }
 
-        static void DownloadFileWithTls(string url, string dest, string progressTitle = null)
+        static string FormatDownloadSpeed(double bytesPerSec)
         {
-            UiText t = T();
+            if (bytesPerSec >= 1024.0 * 1024.0)
+                return string.Format(CultureInfo.InvariantCulture, "{0:0.00} MB/s", bytesPerSec / (1024.0 * 1024.0));
+            if (bytesPerSec >= 1024.0)
+                return string.Format(CultureInfo.InvariantCulture, "{0:0} KB/s", bytesPerSec / 1024.0);
+            return string.Format(CultureInfo.InvariantCulture, "{0:0} B/s", Math.Max(0, bytesPerSec));
+        }
+
+        static void ParseLiveProgress(string raw, out int pct, out string cleanMsg)
+        {
+            pct = -1;
+            cleanMsg = raw ?? "";
+            if (cleanMsg.StartsWith("[PCT:", StringComparison.Ordinal))
+            {
+                int close = cleanMsg.IndexOf(']');
+                if (close > 5)
+                {
+                    int parsed;
+                    if (int.TryParse(cleanMsg.Substring(5, close - 5), out parsed))
+                        pct = parsed;
+                    cleanMsg = cleanMsg.Substring(close + 1);
+                }
+            }
+        }
+
+        static void DownloadFileWithTls(string url, string dest, string progressTitle = null, Action<int, string> onProgress = null)
+        {
             string dir = System.IO.Path.GetDirectoryName(dest);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             var req = (HttpWebRequest)WebRequest.Create(url);
@@ -1361,29 +1391,57 @@ namespace RetroThemeCenter
                 long total = resp.ContentLength;
                 byte[] buf = new byte[32768];
                 long received = 0;
-                int lastTick = 0;
+                var sw = Stopwatch.StartNew();
+                long lastReportMs = -500;
+                long speedWinStartMs = 0;
+                long speedWinStartBytes = 0;
+                double smoothedBps = 0;
                 int n;
                 while ((n = rs.Read(buf, 0, buf.Length)) > 0)
                 {
                     fs.Write(buf, 0, n);
                     received += n;
-                    if (!string.IsNullOrEmpty(progressTitle))
+                    if (!string.IsNullOrEmpty(progressTitle) || onProgress != null)
                     {
-                        int now = Environment.TickCount;
-                        if (now - lastTick >= 220 || (total > 0 && received >= total))
+                        long nowMs = sw.ElapsedMilliseconds;
+                        bool done = (total > 0 && received >= total);
+                        if (nowMs - lastReportMs >= 180 || done)
                         {
-                            lastTick = now;
+                            long winMs = nowMs - speedWinStartMs;
+                            double instBps = winMs >= 120
+                                ? (received - speedWinStartBytes) * 1000.0 / winMs
+                                : (nowMs > 0 ? received * 1000.0 / nowMs : 0);
+                            if (smoothedBps <= 0) smoothedBps = instBps;
+                            else smoothedBps = smoothedBps * 0.55 + instBps * 0.45;
+
+                            if (winMs >= 650)
+                            {
+                                speedWinStartMs = nowMs;
+                                speedWinStartBytes = received;
+                            }
+
+                            lastReportMs = nowMs;
                             double mbRec = received / (1024.0 * 1024.0);
+                            string spd = FormatDownloadSpeed(smoothedBps);
+                            string label = string.IsNullOrEmpty(progressTitle) ? System.IO.Path.GetFileName(dest) : progressTitle;
+                            int pct;
+                            string msg;
                             if (total > 0)
                             {
                                 double mbTot = total / (1024.0 * 1024.0);
-                                int pct = (int)Math.Min(100, Math.Round(received * 100.0 / total));
-                                WriteLiveProgress(string.Format(t.ProgDownloadMbPctFmt, progressTitle, mbRec, mbTot, pct));
+                                pct = (int)Math.Min(100, Math.Round(received * 100.0 / total));
+                                msg = string.Format(CultureInfo.InvariantCulture, "{0} · {1:0.00} / {2:0.00} MB ({3}% · {4})", label, mbRec, mbTot, pct, spd);
                             }
                             else
                             {
-                                WriteLiveProgress(string.Format(t.ProgDownloadMbFmt, progressTitle, mbRec));
+                                pct = -1;
+                                msg = string.Format(CultureInfo.InvariantCulture, "{0} · {1:0.00} MB ({2})", label, mbRec, spd);
                             }
+
+                            if (!string.IsNullOrEmpty(progressTitle))
+                                WriteLiveProgress("[PCT:" + pct + "]" + msg);
+                            if (onProgress != null)
+                                onProgress(pct, msg);
                         }
                     }
                 }
@@ -1518,31 +1576,29 @@ namespace RetroThemeCenter
             catch { return null; }
         }
 
-        static void BootstrapEnvironment(bool upgradeLatest, bool applySysOpt)
+        static void InstallBundledOpenShellSilent(bool allowUpgradeIfOlder)
         {
             UiText t = T();
-            WriteLiveProgress(t.ProgExtractingCore);
             EnsurePayloadExtracted();
-            EnsureDwmDirectoryPermissions();
 
             string bundledOsSetup = GetBundledOpenShellInstaller();
-            bool needInstallOrUpgradeOs = false;
+            bool needInstall = false;
             if (!string.IsNullOrEmpty(bundledOsSetup) && File.Exists(bundledOsSetup))
             {
                 if (!File.Exists(OpenShellExe))
-                    needInstallOrUpgradeOs = true;
-                else
+                    needInstall = true;
+                else if (allowUpgradeIfOlder)
                 {
                     string instVer = GetCleanExeVersion(OpenShellExe, t);
                     string bundVer = GetCleanExeVersion(bundledOsSetup, t);
                     if (CompareVersions(instVer, bundVer) < 0)
-                        needInstallOrUpgradeOs = true;
+                        needInstall = true;
                 }
             }
 
-            if (needInstallOrUpgradeOs)
+            if (needInstall)
             {
-                WriteLiveProgress(t.ProgInstallingOpenShell);
+                WriteLiveProgress("[PCT:-1]" + t.ProgInstallingOpenShell);
                 bool keepAuto = IsOpenShellAutoStart();
                 if (File.Exists(OpenShellExe))
                 {
@@ -1550,7 +1606,38 @@ namespace RetroThemeCenter
                     Thread.Sleep(350);
                 }
                 UnblockFile(bundledOsSetup);
-                RunHiddenCode(bundledOsSetup, "/qn ADDLOCAL=StartMenu");
+                RunHiddenCode(bundledOsSetup, "/qn ADDLOCAL=StartMenu REBOOT=ReallySuppress");
+
+                // Fallback: extract embedded 64-bit MSI directly and install via msiexec if bootstrapper failed
+                if (!File.Exists(OpenShellExe))
+                {
+                    string tmpMsiDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "rtc_os_msi_" + Guid.NewGuid().ToString("N"));
+                    try
+                    {
+                        Directory.CreateDirectory(tmpMsiDir);
+                        var psi = new ProcessStartInfo
+                        {
+                            FileName = bundledOsSetup,
+                            Arguments = "extract64",
+                            WorkingDirectory = tmpMsiDir,
+                            UseShellExecute = false,
+                            CreateNoWindow = true
+                        };
+                        using (var p = Process.Start(psi))
+                        {
+                            if (p != null) p.WaitForExit(30000);
+                        }
+                        string[] msis = Directory.GetFiles(tmpMsiDir, "OpenShellSetup64*.msi");
+                        if (msis.Length > 0)
+                            RunHiddenCode("msiexec.exe", "/i \"" + msis[0] + "\" /qn ADDLOCAL=StartMenu REBOOT=ReallySuppress");
+                    }
+                    catch { }
+                    finally
+                    {
+                        try { Directory.Delete(tmpMsiDir, true); } catch { }
+                    }
+                }
+
                 if (!keepAuto)
                 {
                     try
@@ -1564,21 +1651,33 @@ namespace RetroThemeCenter
                 }
             }
 
-            WriteLiveProgress(t.ProgApplyingLocalLang);
+            ApplyUnifiedPluginLanguageElevated(GetSavedLangPref());
+        }
+
+        static void BootstrapEnvironment(bool upgradeLatest, bool applySysOpt)
+        {
+            UiText t = T();
+            WriteLiveProgress("[PCT:5]" + t.ProgExtractingCore);
+            EnsurePayloadExtracted();
+            EnsureDwmDirectoryPermissions();
+
+            InstallBundledOpenShellSilent(true);
+
+            WriteLiveProgress("[PCT:30]" + t.ProgApplyingLocalLang);
             AdaptDwmConfigForCurrentOs();
             ApplyUnifiedPluginLanguageElevated(GetSavedLangPref());
             if (applySysOpt)
                 ApplyCrossPcSystemVisualOptimizations(true);
 
-            WriteLiveProgress(t.ProgCheckingDn10);
+            WriteLiveProgress("[PCT:45]" + t.ProgCheckingDn10);
             InstallOrUpgradeDotNetRuntime(10, upgradeLatest);
 
-            WriteLiveProgress(t.ProgCheckingDn9);
+            WriteLiveProgress("[PCT:70]" + t.ProgCheckingDn9);
             InstallOrUpgradeDotNetRuntime(9, upgradeLatest);
 
-            WriteLiveProgress(t.ProgMatchingDwmSym);
+            WriteLiveProgress("[PCT:85]" + t.ProgMatchingDwmSym);
             DownloadCurrentOsDwmSymbols();
-            WriteLiveProgress(t.ProgBootstrapAllDone);
+            WriteLiveProgress("[PCT:100]" + t.ProgBootstrapAllDone);
         }
 
         // ======================== NATIVE TASKBAR, DWM & WALLPAPER HELPERS ========================
@@ -1707,13 +1806,14 @@ namespace RetroThemeCenter
             catch { return false; }
         }
 
-        static void RunSelfElevatedAsync(Window window, TextBlock txtStatus, Action refreshStates, string initialMsg, string args, Action<bool> onDone)
+        static void RunSelfElevatedAsync(Window window, TextBlock txtStatus, Action refreshStates, string initialMsg, string args, Action<bool> onDone, Action<int, string> onProgress = null)
         {
-            WriteLiveProgress(initialMsg);
+            WriteLiveProgress("[PCT:-1]" + initialMsg);
             txtStatus.Text = initialMsg;
+            if (onProgress != null) onProgress(-1, initialMsg);
 
-            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(260) };
-            string lastSeen = initialMsg;
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
+            string lastSeen = "";
             int tickCount = 0;
             timer.Tick += (s, e) =>
             {
@@ -1722,14 +1822,18 @@ namespace RetroThemeCenter
                 {
                     if (File.Exists(LiveProgressFile))
                     {
-                        string cur = File.ReadAllText(LiveProgressFile, Encoding.UTF8).Trim();
-                        if (!string.IsNullOrEmpty(cur) && cur != lastSeen)
+                        string raw = File.ReadAllText(LiveProgressFile, Encoding.UTF8).Trim();
+                        if (!string.IsNullOrEmpty(raw) && raw != lastSeen)
                         {
-                            lastSeen = cur;
-                            txtStatus.Text = cur;
+                            lastSeen = raw;
+                            int pct;
+                            string cleanMsg;
+                            ParseLiveProgress(raw, out pct, out cleanMsg);
+                            txtStatus.Text = cleanMsg;
+                            if (onProgress != null) onProgress(pct, cleanMsg);
                         }
                     }
-                    if (tickCount % 6 == 0 && refreshStates != null)
+                    if (tickCount % 8 == 0 && refreshStates != null)
                         refreshStates();
                 }
                 catch { }
@@ -2881,6 +2985,20 @@ namespace RetroThemeCenter
                                 <Button x:Name='BtnCheckUpdates' Content='" + E(t.BtnCheckUpdates) + @"' Height='31' Padding='14,0' Margin='0,0,10,0'/>
                                 <Button x:Name='BtnRunUpdates' Content='" + E(t.BtnRunUpdates) + @"' Height='31' Padding='15,0'/>
                             </StackPanel>
+
+                            <Border x:Name='PanelTab3Progress' Visibility='Collapsed' Background='#F0F7FF' BorderBrush='#BFDBFE' BorderThickness='1' CornerRadius='8' Padding='11,8' Margin='0,9,0,0'>
+                                <StackPanel>
+                                    <Grid Margin='0,0,0,5'>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width='*'/>
+                                            <ColumnDefinition Width='Auto'/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name='TxtTab3ProgTitle' Text='' FontSize='11.8' FontWeight='SemiBold' Foreground='#0F172A' TextTrimming='CharacterEllipsis' Margin='0,0,10,0'/>
+                                        <TextBlock x:Name='TxtTab3ProgPct' Grid.Column='1' Text='' FontSize='11.8' FontWeight='Bold' Foreground='#0F6CBD'/>
+                                    </Grid>
+                                    <ProgressBar x:Name='PbTab3Progress' Height='7' Minimum='0' Maximum='100' Value='0' Foreground='#0F6CBD' Background='#DCE8F7' BorderThickness='0'/>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                     </Border>
 
@@ -3108,6 +3226,42 @@ namespace RetroThemeCenter
             var txtVerDwmNote   = (TextBlock)rootGrid.FindName("TxtVerDwmNote");
             var btnCheckUpdates = (Button)rootGrid.FindName("BtnCheckUpdates");
             var btnRunUpdates   = (Button)rootGrid.FindName("BtnRunUpdates");
+            var panelTab3Prog   = (Border)rootGrid.FindName("PanelTab3Progress");
+            var txtTab3Prog     = (TextBlock)rootGrid.FindName("TxtTab3ProgTitle");
+            var txtTab3ProgPct  = (TextBlock)rootGrid.FindName("TxtTab3ProgPct");
+            var pbTab3Prog      = (ProgressBar)rootGrid.FindName("PbTab3Progress");
+
+            Action<int, string> updateTab3Progress = (pct, msg) =>
+            {
+                if (panelTab3Prog == null) return;
+                panelTab3Prog.Visibility = Visibility.Visible;
+                if (txtTab3Prog != null) txtTab3Prog.Text = msg ?? "";
+                if (pbTab3Prog != null)
+                {
+                    if (pct >= 0 && pct <= 100)
+                    {
+                        pbTab3Prog.IsIndeterminate = false;
+                        pbTab3Prog.Value = pct;
+                        if (txtTab3ProgPct != null) txtTab3ProgPct.Text = pct + "%";
+                    }
+                    else
+                    {
+                        pbTab3Prog.IsIndeterminate = true;
+                        if (txtTab3ProgPct != null) txtTab3ProgPct.Text = "...";
+                    }
+                }
+            };
+
+            Action hideTab3Progress = () =>
+            {
+                if (panelTab3Prog == null) return;
+                if (pbTab3Prog != null)
+                {
+                    pbTab3Prog.IsIndeterminate = false;
+                    pbTab3Prog.Value = 0;
+                }
+                panelTab3Prog.Visibility = Visibility.Collapsed;
+            };
 
             var badgeDn10       = (Border)rootGrid.FindName("BadgeDn10");
             var badgeDn9        = (Border)rootGrid.FindName("BadgeDn9");
@@ -3487,7 +3641,7 @@ namespace RetroThemeCenter
                     SaveScaleTag(scTag);
                     SaveMultiMon(mm);
 
-                    if (!HasDotNetDesktopRuntime(10) || !File.Exists(OpenShellExe))
+                    if (!HasDotNetDesktopRuntime(10))
                     {
                         var r = MessageBox.Show(
                             string.Format(t.DlgBootstrapBodyFmt, cfg.DisplayName),
@@ -3503,6 +3657,7 @@ namespace RetroThemeCenter
                                 "--bootstrap-env standard 1",
                                 ok =>
                                 {
+                                    hideTab3Progress();
                                     themesGrid.IsEnabled = true;
                                     setDeployButtonsEnabled(true);
                                     if (!ok)
@@ -3512,9 +3667,27 @@ namespace RetroThemeCenter
                                     }
                                     txtStatus.Text = ApplyPreset(cfg, sc, st, mm, true);
                                     refreshAllStates();
-                                });
+                                }, updateTab3Progress);
                             return;
                         }
+                    }
+                    else if (!File.Exists(OpenShellExe))
+                    {
+                        // Seamless first-use Open-Shell installation from the bundled offline installer
+                        setDeployButtonsEnabled(false);
+                        themesGrid.IsEnabled = false;
+                        RunSelfElevatedAsync(window, txtStatus, refreshAllStates,
+                            t.ProgInstallingOpenShell,
+                            "--install-bundled-openshell",
+                            ok =>
+                            {
+                                hideTab3Progress();
+                                themesGrid.IsEnabled = true;
+                                setDeployButtonsEnabled(true);
+                                txtStatus.Text = ApplyPreset(cfg, sc, st, mm, true);
+                                refreshAllStates();
+                            }, updateTab3Progress);
+                        return;
                     }
 
                     txtStatus.Text = string.Format(t.StatusSwitchingToFmt, cfg.DisplayName);
@@ -3729,6 +3902,7 @@ namespace RetroThemeCenter
                     btnCheckUpdates.IsEnabled = false;
                     btnRunUpdates.IsEnabled = false;
                     txtStatus.Text = t.StatusDownloadingUpdates;
+                    updateTab3Progress(-1, t.StatusDownloadingUpdates);
 
                     ThreadPool.QueueUserWorkItem(_ =>
                     {
@@ -3741,25 +3915,79 @@ namespace RetroThemeCenter
 
                             if (doRb && latestRb != null && !string.IsNullOrEmpty(latestRb.DownloadUrl))
                             {
-                                window.Dispatcher.BeginInvoke(new Action(() => txtStatus.Text = string.Format(t.StatusDownloadingPluginFmt, "RetroBar", latestRb.Tag)));
+                                string rbTitle = string.Format(t.StatusDownloadingPluginFmt, "RetroBar", latestRb.Tag);
+                                window.Dispatcher.BeginInvoke(new Action(() =>
+                                {
+                                    txtStatus.Text = rbTitle;
+                                    txtVerRbNote.Foreground = br("#0F6CBD");
+                                    txtVerRbNote.Text = rbTitle;
+                                    updateTab3Progress(0, rbTitle);
+                                }));
                                 string rbZip = System.IO.Path.Combine(StagingUpdatesDir, "RetroBar.Portable.zip");
-                                DownloadFileWithTls(latestRb.DownloadUrl, rbZip);
+                                DownloadFileWithTls(latestRb.DownloadUrl, rbZip, rbTitle, (pct, msg) =>
+                                {
+                                    window.Dispatcher.BeginInvoke(new Action(() =>
+                                    {
+                                        txtStatus.Text = msg;
+                                        txtVerRbNote.Text = msg;
+                                        txtVerRbNote.ToolTip = msg;
+                                        updateTab3Progress(pct, msg);
+                                    }));
+                                });
+                                window.Dispatcher.BeginInvoke(new Action(() => updateTab3Progress(-1, "RetroBar " + latestRb.Tag + " · " + t.StatusApplyingAdminUpdates)));
                                 UpdateRetroBarFromZip(rbZip);
+                                window.Dispatcher.BeginInvoke(new Action(() =>
+                                {
+                                    txtVerRbNote.Foreground = br("#15803D");
+                                    txtVerRbNote.Text = t.NoteUpToDate;
+                                }));
                             }
 
                             if (doOs && latestOs != null && !string.IsNullOrEmpty(latestOs.DownloadUrl))
                             {
-                                window.Dispatcher.BeginInvoke(new Action(() => txtStatus.Text = string.Format(t.StatusDownloadingPluginFmt, "Open-Shell", latestOs.Tag)));
+                                string osTitle = string.Format(t.StatusDownloadingPluginFmt, "Open-Shell", latestOs.Tag);
+                                window.Dispatcher.BeginInvoke(new Action(() =>
+                                {
+                                    txtStatus.Text = osTitle;
+                                    txtVerOsNote.Foreground = br("#0F6CBD");
+                                    txtVerOsNote.Text = osTitle;
+                                    updateTab3Progress(0, osTitle);
+                                }));
                                 string osExe = System.IO.Path.Combine(StagingUpdatesDir, "OpenShellSetup.exe");
-                                DownloadFileWithTls(latestOs.DownloadUrl, osExe);
+                                DownloadFileWithTls(latestOs.DownloadUrl, osExe, osTitle, (pct, msg) =>
+                                {
+                                    window.Dispatcher.BeginInvoke(new Action(() =>
+                                    {
+                                        txtStatus.Text = msg;
+                                        txtVerOsNote.Text = msg;
+                                        txtVerOsNote.ToolTip = msg;
+                                        updateTab3Progress(pct, msg);
+                                    }));
+                                });
                                 needAdminApply = true;
                             }
 
                             if (doDwm && latestDwm != null && !string.IsNullOrEmpty(latestDwm.DownloadUrl))
                             {
-                                window.Dispatcher.BeginInvoke(new Action(() => txtStatus.Text = string.Format(t.StatusDownloadingPluginFmt, "DWMBlurGlass", latestDwm.Tag)));
+                                string dwmTitle = string.Format(t.StatusDownloadingPluginFmt, "DWMBlurGlass", latestDwm.Tag);
+                                window.Dispatcher.BeginInvoke(new Action(() =>
+                                {
+                                    txtStatus.Text = dwmTitle;
+                                    txtVerDwmNote.Foreground = br("#0F6CBD");
+                                    txtVerDwmNote.Text = dwmTitle;
+                                    updateTab3Progress(0, dwmTitle);
+                                }));
                                 string dwmZip = System.IO.Path.Combine(StagingUpdatesDir, "DWMBlurGlass_x64.zip");
-                                DownloadFileWithTls(latestDwm.DownloadUrl, dwmZip);
+                                DownloadFileWithTls(latestDwm.DownloadUrl, dwmZip, dwmTitle, (pct, msg) =>
+                                {
+                                    window.Dispatcher.BeginInvoke(new Action(() =>
+                                    {
+                                        txtStatus.Text = msg;
+                                        txtVerDwmNote.Text = msg;
+                                        txtVerDwmNote.ToolTip = msg;
+                                        updateTab3Progress(pct, msg);
+                                    }));
+                                });
                                 needAdminApply = true;
                             }
                         }
@@ -3772,6 +4000,7 @@ namespace RetroThemeCenter
                         {
                             if (!string.IsNullOrEmpty(errMsg))
                             {
+                                hideTab3Progress();
                                 txtStatus.Text = string.Format(t.StatusDownloadFailedFmt, errMsg);
                             }
                             else
@@ -3779,12 +4008,14 @@ namespace RetroThemeCenter
                                 if (needAdminApply)
                                 {
                                     txtStatus.Text = t.StatusApplyingAdminUpdates;
+                                    updateTab3Progress(-1, t.StatusApplyingAdminUpdates);
                                     window.Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.Background);
                                     RunSelfElevated("--apply-staged-updates");
                                 }
                                 bool dummyElev;
                                 ApplyUnifiedPluginLanguageUser(GetSavedLangPref(), out dummyElev);
                                 refreshAllStates();
+                                hideTab3Progress();
                                 txtStatus.Text = string.Format(t.StatusUpdatesDoneFmt, DateTime.Now.ToString("HH:mm:ss"));
                             }
                             btnCheckUpdates.IsEnabled = true;
@@ -3810,6 +4041,7 @@ namespace RetroThemeCenter
                     "--sync-symbols",
                     ok =>
                     {
+                        hideTab3Progress();
                         setDeployButtonsEnabled(true);
                         refreshAllStates();
                         if (!ok)
@@ -3818,7 +4050,7 @@ namespace RetroThemeCenter
                             txtStatus.Text = AreCurrentOsDwmSymbolsReady()
                                 ? string.Format(t.StatusSyncDoneFmt, DateTime.Now.ToString("HH:mm:ss"))
                                 : t.StatusSyncFailed;
-                    });
+                    }, updateTab3Progress);
             };
 
             btnDeployLocal.Click += (s, e) =>
@@ -3835,12 +4067,13 @@ namespace RetroThemeCenter
                     "--bootstrap-env standard " + optFlag,
                     ok =>
                     {
+                        hideTab3Progress();
                         setDeployButtonsEnabled(true);
                         refreshAllStates();
                         txtStatus.Text = ok
                             ? string.Format(t.StatusBootstrapDoneFmt, DateTime.Now.ToString("HH:mm:ss"))
                             : t.StatusBootstrapCancelled;
-                    });
+                    }, updateTab3Progress);
             };
 
             btnDeployLatest.Click += (s, e) =>
@@ -3868,10 +4101,12 @@ namespace RetroThemeCenter
                         refreshAllStates();
                         if (!ok)
                         {
+                            hideTab3Progress();
                             txtStatus.Text = t.StatusDeployCancelled;
                             return;
                         }
                         txtStatus.Text = t.StatusDeployStep2;
+                        updateTab3Progress(-1, t.StatusDeployStep2);
                         checkOnlineAsync(() =>
                         {
                             chkUpdRb.IsChecked = true;
@@ -3879,7 +4114,7 @@ namespace RetroThemeCenter
                             chkUpdDwm.IsChecked = true;
                             runSelectedUpdates();
                         });
-                    });
+                    }, updateTab3Progress);
             };
 
             // Tab 4: About Links & App Self-Auto-Updater
@@ -3972,12 +4207,15 @@ namespace RetroThemeCenter
                     {
                         if (File.Exists(LiveProgressFile))
                         {
-                            string cur = File.ReadAllText(LiveProgressFile, Encoding.UTF8).Trim();
-                            if (!string.IsNullOrEmpty(cur) && cur != lastProg)
+                            string raw = File.ReadAllText(LiveProgressFile, Encoding.UTF8).Trim();
+                            if (!string.IsNullOrEmpty(raw) && raw != lastProg)
                             {
-                                lastProg = cur;
-                                txtStatus.Text = cur;
-                                txtSelfUpdateState.Text = cur;
+                                lastProg = raw;
+                                int dummyPct;
+                                string cleanCur;
+                                ParseLiveProgress(raw, out dummyPct, out cleanCur);
+                                txtStatus.Text = cleanCur;
+                                txtSelfUpdateState.Text = cleanCur;
                             }
                         }
                     }
