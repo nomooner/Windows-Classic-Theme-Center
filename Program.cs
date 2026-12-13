@@ -138,6 +138,7 @@ namespace RetroThemeCenter
         static readonly string BtnStylePrefFile = System.IO.Path.Combine(AppRoot, "taskbar_btn_style.txt");
         static readonly string MultiMonPrefFile = System.IO.Path.Combine(AppRoot, "taskbar_multimon.txt");
         static readonly string GlassStrengthPrefFile = System.IO.Path.Combine(AppRoot, "glass_strength.txt");
+        static readonly string LastNonZeroGlassPrefFile = System.IO.Path.Combine(AppRoot, "glass_last_nonzero.txt");
         static readonly string LastPresetPrefFile = System.IO.Path.Combine(AppRoot, "last_preset.txt");
         static readonly string LangPrefFile = System.IO.Path.Combine(AppRoot, "app_lang_pref.txt");
         static readonly string LiveProgressFile = System.IO.Path.Combine(AppRoot, "live_progress.txt");
@@ -287,6 +288,38 @@ namespace RetroThemeCenter
                         string parsedMsiVer = GetBundledInstallerVersion(@"C:\OpenShellSetup64_4_4_198.msi", T());
                         if (parsedMsiVer != "4.4.198" || CompareVersions("v4.4.198", parsedMsiVer) != 0)
                             throw new Exception("Self-test failed: OpenShellSetup64 version parser returned '" + parsedMsiVer + "' instead of '4.4.198'.");
+
+                        // 3. Validate 3-way Aero Glass sync invariants across all 4 glass themes (Vista, Win7, Longhorn, Win81) at 0% / 65% / 100%
+                        var testPresets = GetPresetList(T());
+                        string[] glassKeys = new[] { "Vista", "Win7", "Longhorn", "Win81" };
+                        foreach (string gk in glassKeys)
+                        {
+                            ThemePreset gp = testPresets.FirstOrDefault(p => p.Key == gk);
+                            if (gp == null || !gp.BlurBehind)
+                                throw new Exception("Self-test failed: Expected BlurBehind=true for glass preset " + gk);
+
+                            int eg0, go0, gop0, eg65, go65, gop65, eg100, go100, gop100;
+                            string sk0, sk65, sk100;
+                            string[] so0, so65, so100;
+                            ResolveOpenShellEffectiveGlass(gp, 0, out eg0, out go0, out gop0, out sk0, out so0);
+                            ResolveOpenShellEffectiveGlass(gp, 65, out eg65, out go65, out gop65, out sk65, out so65);
+                            ResolveOpenShellEffectiveGlass(gp, 100, out eg100, out go100, out gop100, out sk100, out so100);
+
+                            if (eg0 != 0 || gop0 != 100 || !so0.Contains("OPAQUE=1"))
+                                throw new Exception("Self-test failed: 0% Open-Shell glass OFF invariant broken for " + gk);
+                            if (eg65 != 1 || eg100 != 1 || !(gop0 > gop65 && gop65 > gop100) || gop100 != 0)
+                                throw new Exception("Self-test failed: Open-Shell 0%->65%->100% monotonic glass curve broken for " + gk);
+                            if (!so65.Contains("DISABLE_MASK=1") || !so100.Contains("DISABLE_MASK=1") || !so100.Contains("OPAQUE=0"))
+                                throw new Exception("Self-test failed: Open-Shell DISABLE_MASK=1 / OPAQUE=0 missing for " + gk);
+
+                            if (gp.BaseRetroBarTheme != "Windows 7 Aero")
+                            {
+                                string bx0 = BuildGlassTaskbarBrushesXaml(gp.BaseRetroBarTheme, 0);
+                                string bx100 = BuildGlassTaskbarBrushesXaml(gp.BaseRetroBarTheme, 100);
+                                if (string.IsNullOrEmpty(bx0) || string.IsNullOrEmpty(bx100) || bx0 == bx100)
+                                    throw new Exception("Self-test failed: RetroBar taskbar brush XAML did not scale across 0%..100% for " + gk);
+                            }
+                        }
                     }
                 }
                 return 0;
@@ -2494,8 +2527,26 @@ namespace RetroThemeCenter
                 pct = Math.Max(0, Math.Min(100, pct));
                 Directory.CreateDirectory(AppRoot);
                 File.WriteAllText(GlassStrengthPrefFile, pct.ToString(CultureInfo.InvariantCulture));
+                if (pct > 0)
+                    File.WriteAllText(LastNonZeroGlassPrefFile, pct.ToString(CultureInfo.InvariantCulture));
             }
             catch { }
+        }
+
+        static int GetSavedLastNonZeroGlass()
+        {
+            try
+            {
+                if (File.Exists(LastNonZeroGlassPrefFile))
+                {
+                    int v;
+                    if (int.TryParse(File.ReadAllText(LastNonZeroGlassPrefFile).Trim(), out v) && v > 0)
+                        return Math.Min(100, v);
+                }
+            }
+            catch { }
+            int cur = GetSavedGlassStrength();
+            return cur > 0 ? cur : 65;
         }
 
         static double GetPrimaryScreenDpiScale()
@@ -2603,12 +2654,14 @@ namespace RetroThemeCenter
             catch { }
         }
 
-        static void UpdateDwmConfigForGlassStrength(int glassPct, bool notifyLive)
+        static void UpdateDwmConfigForGlassStrength(int glassPct, bool notifyLive, string themeKey = null)
         {
             try
             {
                 string cfg = System.IO.Path.Combine(DwmDir, "data", "config.ini");
                 if (!File.Exists(cfg)) return;
+
+                if (string.IsNullOrEmpty(themeKey)) themeKey = GetSavedLastPresetKey();
 
                 int g = Math.Max(0, Math.Min(100, glassPct));
                 double t = g / 100.0;
@@ -2618,10 +2671,31 @@ namespace RetroThemeCenter
                 uint alphaAct = (g == 0) ? 248U : (uint)Math.Round(226 - 188 * t);
                 uint alphaInact = (g == 0) ? 245U : (uint)Math.Round(210 - 178 * t);
 
-                uint actLight = (alphaAct << 24) | (2026739270U & 0x00FFFFFFU);
-                uint inactLight = (alphaInact << 24) | (1608961450U & 0x00FFFFFFU);
-                uint actDark = (alphaAct << 24) | (2438478354U & 0x00FFFFFFU);
-                uint inactDark = (alphaInact << 24) | (1765551132U & 0x00FFFFFFU);
+                // Era-matched BGR (0x00BBGGRR) titlebar glass tint across Vista / Win7 / Longhorn / Win8.1
+                uint rgbLightAct = 2026739270U & 0x00FFFFFFU;
+                uint rgbLightInact = 1608961450U & 0x00FFFFFFU;
+                uint rgbDarkAct = 2438478354U & 0x00FFFFFFU;
+                uint rgbDarkInact = 1765551132U & 0x00FFFFFFU;
+                if (string.Equals(themeKey, "Win7", StringComparison.OrdinalIgnoreCase))
+                {
+                    rgbLightAct   = 0x00E6A45AU; rgbLightInact = 0x00D89C5CU;
+                    rgbDarkAct    = 0x00A46628U; rgbDarkInact  = 0x007A4E22U;
+                }
+                else if (string.Equals(themeKey, "Longhorn", StringComparison.OrdinalIgnoreCase))
+                {
+                    rgbLightAct   = 0x00584638U; rgbLightInact = 0x004A3D32U;
+                    rgbDarkAct    = 0x003A2D22U; rgbDarkInact  = 0x002C221AU;
+                }
+                else if (string.Equals(themeKey, "Win81", StringComparison.OrdinalIgnoreCase))
+                {
+                    rgbLightAct   = 0x00C86E1CU; rgbLightInact = 0x00A86224U;
+                    rgbDarkAct    = 0x00995214U; rgbDarkInact  = 0x006E3C10U;
+                }
+
+                uint actLight = (alphaAct << 24) | rgbLightAct;
+                uint inactLight = (alphaInact << 24) | rgbLightInact;
+                uint actDark = (alphaAct << 24) | rgbDarkAct;
+                uint inactDark = (alphaInact << 24) | rgbDarkInact;
 
                 string txt = File.ReadAllText(cfg, Encoding.UTF8);
                 Func<string, string, string, string> setKey = (src, k, val) =>
@@ -2643,11 +2717,14 @@ namespace RetroThemeCenter
 
                 if (notifyLive && IsDwmGlassRunning())
                 {
-                    foreach (string cls in new[] { "MDWMBlurGlassHostNotify", "DWMBlurGlassHostNotify" })
+                    // Notify MDWMBlurGlassExtNotify inside dwm.exe directly (MHostNotifyType::Refresh = 0, allowed across UIPI!)
+                    foreach (string cls in new[] { "MDWMBlurGlassExtNotify", "DWMBlurGlassExtNotify" })
                     {
-                        IntPtr hHost = Native.FindWindowEx(new IntPtr(-3), IntPtr.Zero, cls, null);
-                        if (hHost != IntPtr.Zero)
-                            Native.SendMessage(hHost, 0x8014, IntPtr.Zero, IntPtr.Zero);
+                        IntPtr hExt = IntPtr.Zero;
+                        while ((hExt = Native.FindWindowEx(new IntPtr(-3), hExt, cls, null)) != IntPtr.Zero)
+                        {
+                            Native.PostMessage(hExt, 0x8014, IntPtr.Zero, IntPtr.Zero);
+                        }
                     }
                     Native.PostMessage(new IntPtr(0xFFFF), 0x031A, IntPtr.Zero, IntPtr.Zero);
                 }
@@ -2667,19 +2744,21 @@ namespace RetroThemeCenter
                 string c1 = g == 0 ? "#FF3F454C" : "#b5454545";
                 string c2 = g == 0 ? "#FF12161B" : "#97000000";
                 string c3 = g == 0 ? "#FF0B0E12" : "#a2000000";
-                return
-                    "    <LinearGradientBrush x:Key=\"TaskbarBackground\" Opacity=\"" + opStr + "\" MappingMode=\"Absolute\" StartPoint=\"0,0\" EndPoint=\"0,26\">\r\n" +
+                string hStops =
                     "        <GradientStop Color=\"" + c0 + "\" Offset=\"0.0\" />\r\n" +
                     "        <GradientStop Color=\"" + c1 + "\" Offset=\"0.5\" />\r\n" +
                     "        <GradientStop Color=\"" + c2 + "\" Offset=\"0.5\" />\r\n" +
-                    "        <GradientStop Color=\"" + c3 + "\" Offset=\"1.0\" />\r\n" +
-                    "    </LinearGradientBrush>\r\n" +
-                    "    <LinearGradientBrush x:Key=\"TaskbarVerticalBackground\" Opacity=\"" + opStr + "\" StartPoint=\"0,0\" EndPoint=\"1,0\">\r\n" +
+                    "        <GradientStop Color=\"" + c3 + "\" Offset=\"1.0\" />\r\n";
+                string vStops =
                     "        <GradientStop Color=\"" + c0 + "\" Offset=\"0.0\" />\r\n" +
                     "        <GradientStop Color=\"" + c1 + "\" Offset=\"0.25\" />\r\n" +
                     "        <GradientStop Color=\"" + c2 + "\" Offset=\"0.25\" />\r\n" +
-                    "        <GradientStop Color=\"" + c3 + "\" Offset=\"1.0\" />\r\n" +
-                    "    </LinearGradientBrush>\r\n";
+                    "        <GradientStop Color=\"" + c3 + "\" Offset=\"1.0\" />\r\n";
+                return
+                    "    <LinearGradientBrush x:Key=\"TaskbarBackground\" Opacity=\"" + opStr + "\" MappingMode=\"Absolute\" StartPoint=\"0,0\" EndPoint=\"0,26\">\r\n" + hStops + "    </LinearGradientBrush>\r\n" +
+                    "    <LinearGradientBrush x:Key=\"TaskbarMaximizedBackground\" Opacity=\"" + opStr + "\" MappingMode=\"Absolute\" StartPoint=\"0,0\" EndPoint=\"0,26\">\r\n" + hStops + "    </LinearGradientBrush>\r\n" +
+                    "    <LinearGradientBrush x:Key=\"TaskbarVerticalBackground\" Opacity=\"" + opStr + "\" StartPoint=\"0,0\" EndPoint=\"1,0\">\r\n" + vStops + "    </LinearGradientBrush>\r\n" +
+                    "    <LinearGradientBrush x:Key=\"TaskbarMaximizedVerticalBackground\" Opacity=\"" + opStr + "\" StartPoint=\"0,0\" EndPoint=\"1,0\">\r\n" + vStops + "    </LinearGradientBrush>\r\n";
             }
             if (baseTheme == "Windows Longhorn Aero")
             {
@@ -2707,7 +2786,9 @@ namespace RetroThemeCenter
                 string col = "#" + a.ToString("X2") + "141922";
                 return
                     "    <SolidColorBrush x:Key=\"TaskbarBackground\" Color=\"" + col + "\" />\r\n" +
-                    "    <SolidColorBrush x:Key=\"TaskbarVerticalBackground\" Color=\"" + col + "\" />\r\n";
+                    "    <SolidColorBrush x:Key=\"TaskbarMaximizedBackground\" Color=\"" + col + "\" />\r\n" +
+                    "    <SolidColorBrush x:Key=\"TaskbarVerticalBackground\" Color=\"" + col + "\" />\r\n" +
+                    "    <SolidColorBrush x:Key=\"TaskbarMaximizedVerticalBackground\" Color=\"" + col + "\" />\r\n";
             }
             return "";
         }
@@ -2990,7 +3071,7 @@ namespace RetroThemeCenter
                 "  \"PeekAtDesktop\": " + b(cfg.BlurBehind) + ",\r\n" +
                 "  \"ShowTaskThumbnails\": " + b(cfg.Thumbnails) + ",\r\n" +
                 "  \"AllowBlurBehind\": " + b(effectiveBlur) + ",\r\n" +
-                "  \"AllowAlternateMaximizedAppearance\": " + b(effectiveBlur) + ",\r\n" +
+                "  \"AllowAlternateMaximizedAppearance\": false,\r\n" +
                 "  \"AllowFontSmoothing\": true,\r\n" +
                 "  \"AllowFontSmoothingMenu\": true,\r\n" +
                 "  \"CollapseNotifyIcons\": true,\r\n" +
@@ -3113,7 +3194,7 @@ namespace RetroThemeCenter
             return xmlPath;
         }
 
-        static void SyncOpenShellSettingsAndReload(ThemePreset cfg, string osLang, double scale, int glassPct)
+        static void SyncOpenShellSettingsAndReload(ThemePreset cfg, string osLang, double scale, int glassPct, bool reloadProcess = true)
         {
             TryCopyBundledOpenShellDllsToProgData();
 
@@ -3155,7 +3236,8 @@ namespace RetroThemeCenter
             }
 
             string osXmlPath = WriteOpenShellImportXml(cfg, osLang, scale, glassPct);
-            RunOpenShellXmlImportSafe(osXmlPath);
+            if (reloadProcess)
+                RunOpenShellXmlImportSafe(osXmlPath);
         }
 
         static string ApplyPreset(ThemePreset cfg, double scale, string btnStyle, bool multiMon, bool applyWallpaperAndMenu)
@@ -3165,7 +3247,7 @@ namespace RetroThemeCenter
             SaveLastPresetKey(cfg.Key);
             ApplyCrossPcSystemVisualOptimizations(cfg.BlurBehind && glassPct > 0);
             if (cfg.BlurBehind)
-                UpdateDwmConfigForGlassStrength(glassPct, true);
+                UpdateDwmConfigForGlassStrength(glassPct, true, cfg.Key);
 
             GracefulStopRetroBar(false);
             WriteRetroBarSettings(cfg, scale, btnStyle, multiMon, glassPct);
@@ -4336,7 +4418,9 @@ namespace RetroThemeCenter
             if (Process.GetProcessesByName("RetroBar").Length > 0)
                 updateActiveThemeCard(GetSavedLastPresetKey());
 
-            // Restore Native Windows 10/11 Desktop
+            Action refreshAllStates = null;
+
+            // Restore Native Windows 10/11 Desktop (cleanly restores all 3 ends: Taskbar + Start Menu + Window Titlebars)
             btnWin11Top.Click += (s, e) =>
             {
                 GracefulStopRetroBar(true);
@@ -4353,14 +4437,30 @@ namespace RetroThemeCenter
                 EnsureNativeWindowsTaskbarVisible();
                 updateActiveThemeCard(null);
                 string ts = DateTime.Now.ToString("HH:mm:ss");
+                string doneMsg;
                 if (BundleWallpapers)
                 {
                     RestoreNativeSystemWallpaper();
-                    txtStatus.Text = string.Format(t.StatusRestoredNativeFullFmt, ts);
+                    doneMsg = string.Format(t.StatusRestoredNativeFullFmt, ts);
                 }
                 else
                 {
-                    txtStatus.Text = string.Format(t.StatusRestoredNativeNoWpFmt, ts);
+                    doneMsg = string.Format(t.StatusRestoredNativeNoWpFmt, ts);
+                }
+
+                if (IsDwmGlassRunning())
+                {
+                    RunSelfElevatedAsync(window, txtStatus, refreshAllStates, t.StatusDwmTurningOff, "--dwm-off", ok =>
+                    {
+                        Thread.Sleep(180);
+                        if (refreshAllStates != null) refreshAllStates();
+                        txtStatus.Text = doneMsg;
+                    });
+                }
+                else
+                {
+                    if (refreshAllStates != null) refreshAllStates();
+                    txtStatus.Text = doneMsg;
                 }
             };
 
@@ -4373,10 +4473,10 @@ namespace RetroThemeCenter
                 bd.BorderBrush = ok ? br("#BBF7D0") : br("#FDE68A");
             };
 
-            Action refreshAllStates = () =>
+            refreshAllStates = () =>
             {
-                bool isOn = IsDwmGlassRunning();
                 int curGlassPct = GetSavedGlassStrength();
+                bool isOn = IsDwmGlassRunning() && curGlassPct > 0;
                 glassBadgeText.Text = isOn ? (t.GlassBadgeOn + " (" + curGlassPct + "%)") : t.GlassBadgeOff;
                 glassDot.Fill = isOn ? Brushes.LimeGreen : Brushes.LightGray;
                 txtGlassState.Text = isOn ? (t.DwmStateOn + " (" + curGlassPct + "%)") : t.DwmStateOff;
@@ -4640,6 +4740,41 @@ namespace RetroThemeCenter
                 btnToggleGlass.IsEnabled = enabled;
             };
 
+            Action<ThemePreset, string> syncDwmEngineWithTheme = (cfg, finalStatusMsg) =>
+            {
+                bool wantDwmOn = cfg.BlurBehind && GetSavedGlassStrength() > 0;
+                bool dwmRunning = IsDwmGlassRunning();
+                if (wantDwmOn && !dwmRunning && File.Exists(DwmHostExe))
+                {
+                    string initMsg = AreCurrentOsDwmSymbolsReady() ? t.StatusDwmTurningOn : t.StatusDwmFirstSymOn;
+                    setDeployButtonsEnabled(false);
+                    RunSelfElevatedAsync(window, txtStatus, refreshAllStates, initMsg, "--dwm-on", ok =>
+                    {
+                        hideTab3Progress();
+                        Thread.Sleep(220);
+                        setDeployButtonsEnabled(true);
+                        refreshAllStates();
+                        txtStatus.Text = finalStatusMsg;
+                    }, updateTab3Progress);
+                    return;
+                }
+                if (!wantDwmOn && dwmRunning)
+                {
+                    setDeployButtonsEnabled(false);
+                    RunSelfElevatedAsync(window, txtStatus, refreshAllStates, t.StatusDwmTurningOff, "--dwm-off", ok =>
+                    {
+                        hideTab3Progress();
+                        Thread.Sleep(200);
+                        setDeployButtonsEnabled(true);
+                        refreshAllStates();
+                        txtStatus.Text = finalStatusMsg;
+                    }, updateTab3Progress);
+                    return;
+                }
+                refreshAllStates();
+                txtStatus.Text = finalStatusMsg;
+            };
+
             // Theme Card Clicks
             foreach (UIElement el in themesGrid.Children)
             {
@@ -4680,9 +4815,9 @@ namespace RetroThemeCenter
                                         txtStatus.Text = t.StatusBootstrapCancelled;
                                         return;
                                     }
-                                    txtStatus.Text = ApplyPreset(cfg, sc, st, mm, true);
+                                    string appliedMsg = ApplyPreset(cfg, sc, st, mm, true);
                                     updateActiveThemeCard(cfg.Key);
-                                    refreshAllStates();
+                                    syncDwmEngineWithTheme(cfg, appliedMsg);
                                     if (!HasDotNetDesktopRuntime(10))
                                         ShowDotNetManualDownloadDialog(window, refreshAllStates, txtStatus);
                                 }, updateTab3Progress);
@@ -4707,48 +4842,23 @@ namespace RetroThemeCenter
                                 hideTab3Progress();
                                 themesGrid.IsEnabled = true;
                                 setDeployButtonsEnabled(true);
-                                txtStatus.Text = ApplyPreset(cfg, sc, st, mm, true);
+                                string appliedMsg = ApplyPreset(cfg, sc, st, mm, true);
                                 updateActiveThemeCard(cfg.Key);
-                                refreshAllStates();
+                                syncDwmEngineWithTheme(cfg, appliedMsg);
                             }, updateTab3Progress);
                         return;
                     }
 
                     txtStatus.Text = string.Format(t.StatusSwitchingToFmt, cfg.DisplayName);
                     window.Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.Background);
-                    txtStatus.Text = ApplyPreset(cfg, sc, st, mm, true);
+                    string donePresetMsg = ApplyPreset(cfg, sc, st, mm, true);
                     updateActiveThemeCard(cfg.Key);
+                    syncDwmEngineWithTheme(cfg, donePresetMsg);
                 };
             }
 
-            // Direct DWM Glass Toggle (shared by Tab 2 button AND clickable top-right Header pill!)
-            Action toggleDwmGlass = () =>
-            {
-                if (!btnToggleGlass.IsEnabled) return;
-                bool isOn = IsDwmGlassRunning();
-                string arg = isOn ? "--dwm-off" : "--dwm-on";
-                string initMsg = isOn
-                    ? t.StatusDwmTurningOff
-                    : (AreCurrentOsDwmSymbolsReady() ? t.StatusDwmTurningOn : t.StatusDwmFirstSymOn);
-
-                setDeployButtonsEnabled(false);
-                RunSelfElevatedAsync(window, txtStatus, refreshAllStates, initMsg, arg, ok =>
-                {
-                    hideTab3Progress();
-                    Thread.Sleep(250);
-                    setDeployButtonsEnabled(true);
-                    refreshAllStates();
-                    string ts = DateTime.Now.ToString("HH:mm:ss");
-                    txtStatus.Text = ok
-                        ? string.Format(IsDwmGlassRunning() ? t.StatusDwmToggledOnFmt : t.StatusDwmToggledOffFmt, ts)
-                        : t.StatusAdminCancelled;
-                }, updateTab3Progress);
-            };
-            btnToggleGlass.Click += (s, e) => toggleDwmGlass();
-            if (glassBadge != null)
-                glassBadge.MouseLeftButtonUp += (s, e) => toggleDwmGlass();
-
-            // Synchronized 0%-100% 3-Way Unified Aero Glass Controls (Tab 1 + Tab 2 -> RetroBar + Open-Shell + DWMBlurGlass)
+            // Synchronized 0%-100% 3-Way Unified Aero Glass Controls & Unified ON/OFF Toggle
+            // (Tab 1 slider/pills + Tab 2 slider/pills/button + Top-Right Header Pill -> RetroBar + Open-Shell + DWMBlurGlass)
             bool syncingGlassUi = true;
             int initGlassPct = GetSavedGlassStrength();
             int lastAppliedGlassPct = initGlassPct;
@@ -4770,7 +4880,7 @@ namespace RetroThemeCenter
                 syncingGlassUi = false;
             };
 
-            Action<int, bool> applyUnifiedGlassStrength = (pct, forceApply) =>
+            Action<int, bool, bool> applyUnifiedGlassStrength = (pct, forceApply, forceStartDwmEvenIfClassic) =>
             {
                 pct = Math.Max(0, Math.Min(100, pct));
                 syncGlassUiOnly(pct);
@@ -4784,23 +4894,19 @@ namespace RetroThemeCenter
                 double sc = ParseScaleTag(getSelectedScaleTag());
                 bool mm = chkMultiMon.IsChecked == true;
 
-                // 1. Update DWMBlurGlass config.ini blend alpha, blur radius & overrideAccent=true
-                UpdateDwmConfigForGlassStrength(pct, true);
+                ApplyCrossPcSystemVisualOptimizations(pct > 0 && (activeCfg.BlurBehind || forceStartDwmEvenIfClassic));
+
+                // 1. Update DWMBlurGlass config.ini blend alpha, era tint, blur radius & overrideAccent=true (notifies MDWMBlurGlassExtNotify live!)
+                UpdateDwmConfigForGlassStrength(pct, true, activeCfg.Key);
 
                 // 2. Update RetroBar taskbar XAML brush opacity & AllowBlurBehind
-                if (Process.GetProcessesByName("RetroBar").Length > 0)
+                bool rbRunning = Process.GetProcessesByName("RetroBar").Length > 0;
+                if (rbRunning && activeCfg.BlurBehind)
                 {
-                    if (activeCfg.BlurBehind)
-                    {
-                        GracefulStopRetroBar(false);
-                        WriteRetroBarSettings(activeCfg, sc, st, mm, pct);
-                        if (File.Exists(RetroBarExe))
-                            Process.Start(new ProcessStartInfo { FileName = RetroBarExe, UseShellExecute = true });
-                    }
-                    else
-                    {
-                        WriteRetroBarSettings(activeCfg, sc, st, mm, pct);
-                    }
+                    GracefulStopRetroBar(false);
+                    WriteRetroBarSettings(activeCfg, sc, st, mm, pct);
+                    if (File.Exists(RetroBarExe))
+                        Process.Start(new ProcessStartInfo { FileName = RetroBarExe, UseShellExecute = true });
                 }
                 else
                 {
@@ -4808,15 +4914,20 @@ namespace RetroThemeCenter
                 }
 
                 // 3. Update Open-Shell Start Menu glass opacity, DISABLE_MASK & flush VerticalMenuOffset
-                if (activeCfg.BlurBehind && File.Exists(OpenShellExe) && Process.GetProcessesByName("StartMenu").Length > 0)
+                if (activeCfg.BlurBehind)
                 {
                     string targetCulture, rbLang, osLang, dwmXml;
                     bool anyFb;
                     ResolveAllThreePluginLanguages(GetSavedLangPref(), out targetCulture, out rbLang, out osLang, out dwmXml, out anyFb);
-                    SyncOpenShellSettingsAndReload(activeCfg, osLang, sc, pct);
+                    bool shouldReloadLiveMenu = File.Exists(OpenShellExe) &&
+                        (rbRunning ||
+                         Process.GetProcessesByName("StartMenu").Length > 0 ||
+                         Native.FindWindow("OpenShell.CMenuContainer", null) != IntPtr.Zero ||
+                         Native.FindWindow("ClassicShell.CMenuContainer", null) != IntPtr.Zero);
+                    SyncOpenShellSettingsAndReload(activeCfg, osLang, sc, pct, shouldReloadLiveMenu);
                 }
 
-                // 4. Start or stop DWMBlurGlass engine if crossing 0% <-> >0% boundary
+                // 4. Synchronize DWMBlurGlass engine ON/OFF across 0% <-> >0% boundary
                 bool dwmRunning = IsDwmGlassRunning();
                 if (pct == 0 && dwmRunning)
                 {
@@ -4824,22 +4935,28 @@ namespace RetroThemeCenter
                     RunSelfElevatedAsync(window, txtStatus, refreshAllStates, t.StatusDwmTurningOff, "--dwm-off", ok =>
                     {
                         hideTab3Progress();
+                        Thread.Sleep(200);
                         setDeployButtonsEnabled(true);
                         refreshAllStates();
-                        txtStatus.Text = string.Format(t.StatusAppliedGlassPctFmt, pct, DateTime.Now.ToString("HH:mm:ss"));
+                        txtStatus.Text = ok
+                            ? string.Format(t.StatusAppliedGlassPctFmt, pct, DateTime.Now.ToString("HH:mm:ss"))
+                            : t.StatusAdminCancelled;
                     }, updateTab3Progress);
                     return;
                 }
-                else if (pct > 0 && activeCfg.BlurBehind && !dwmRunning && File.Exists(DwmHostExe))
+                else if (pct > 0 && (activeCfg.BlurBehind || forceStartDwmEvenIfClassic) && !dwmRunning && File.Exists(DwmHostExe))
                 {
                     string initMsg = AreCurrentOsDwmSymbolsReady() ? t.StatusDwmTurningOn : t.StatusDwmFirstSymOn;
                     setDeployButtonsEnabled(false);
                     RunSelfElevatedAsync(window, txtStatus, refreshAllStates, initMsg, "--dwm-on", ok =>
                     {
                         hideTab3Progress();
+                        Thread.Sleep(250);
                         setDeployButtonsEnabled(true);
                         refreshAllStates();
-                        txtStatus.Text = string.Format(t.StatusAppliedGlassPctFmt, pct, DateTime.Now.ToString("HH:mm:ss"));
+                        txtStatus.Text = ok
+                            ? string.Format(t.StatusAppliedGlassPctFmt, pct, DateTime.Now.ToString("HH:mm:ss"))
+                            : t.StatusAdminCancelled;
                     }, updateTab3Progress);
                     return;
                 }
@@ -4848,24 +4965,45 @@ namespace RetroThemeCenter
                 txtStatus.Text = string.Format(t.StatusAppliedGlassPctFmt, pct, DateTime.Now.ToString("HH:mm:ss"));
             };
 
+            // Unified 3-Way Toggle (shared by Tab 2 "Enable/Disable Aero Glass" button AND clickable top-right Header pill!)
+            Action toggleDwmGlass = () =>
+            {
+                if (!btnToggleGlass.IsEnabled) return;
+                bool isCurrentlyOn = IsDwmGlassRunning() && GetSavedGlassStrength() > 0;
+                if (isCurrentlyOn)
+                {
+                    // Turn ALL 3 ends OFF (Taskbar 0% opaque + Start Menu 0% opaque + DWMBlurGlass OFF + Sliders 0%)
+                    applyUnifiedGlassStrength(0, true, false);
+                }
+                else
+                {
+                    // Turn ALL 3 ends ON at the user's last non-zero glass percentage (default 65%)
+                    int restorePct = GetSavedLastNonZeroGlass();
+                    applyUnifiedGlassStrength(restorePct, true, true);
+                }
+            };
+            btnToggleGlass.Click += (s, e) => toggleDwmGlass();
+            if (glassBadge != null)
+                glassBadge.MouseLeftButtonUp += (s, e) => toggleDwmGlass();
+
             if (sldGlassTab1 != null)
             {
                 sldGlassTab1.ValueChanged += (s, e) => syncGlassUiOnly((int)Math.Round(sldGlassTab1.Value));
-                sldGlassTab1.PreviewMouseLeftButtonUp += (s, e) => applyUnifiedGlassStrength((int)Math.Round(sldGlassTab1.Value), false);
-                sldGlassTab1.KeyUp += (s, e) => applyUnifiedGlassStrength((int)Math.Round(sldGlassTab1.Value), false);
+                sldGlassTab1.PreviewMouseLeftButtonUp += (s, e) => applyUnifiedGlassStrength((int)Math.Round(sldGlassTab1.Value), false, false);
+                sldGlassTab1.KeyUp += (s, e) => applyUnifiedGlassStrength((int)Math.Round(sldGlassTab1.Value), false, false);
             }
             if (sldGlassTab2 != null)
             {
                 sldGlassTab2.ValueChanged += (s, e) => syncGlassUiOnly((int)Math.Round(sldGlassTab2.Value));
-                sldGlassTab2.PreviewMouseLeftButtonUp += (s, e) => applyUnifiedGlassStrength((int)Math.Round(sldGlassTab2.Value), false);
-                sldGlassTab2.KeyUp += (s, e) => applyUnifiedGlassStrength((int)Math.Round(sldGlassTab2.Value), false);
+                sldGlassTab2.PreviewMouseLeftButtonUp += (s, e) => applyUnifiedGlassStrength((int)Math.Round(sldGlassTab2.Value), false, false);
+                sldGlassTab2.KeyUp += (s, e) => applyUnifiedGlassStrength((int)Math.Round(sldGlassTab2.Value), false, false);
             }
-            if (btnGlass0Tab1 != null)   btnGlass0Tab1.Click   += (s, e) => applyUnifiedGlassStrength(0, true);
-            if (btnGlass65Tab1 != null)  btnGlass65Tab1.Click  += (s, e) => applyUnifiedGlassStrength(65, true);
-            if (btnGlass100Tab1 != null) btnGlass100Tab1.Click += (s, e) => applyUnifiedGlassStrength(100, true);
-            if (btnGlass0Tab2 != null)   btnGlass0Tab2.Click   += (s, e) => applyUnifiedGlassStrength(0, true);
-            if (btnGlass65Tab2 != null)  btnGlass65Tab2.Click  += (s, e) => applyUnifiedGlassStrength(65, true);
-            if (btnGlass100Tab2 != null) btnGlass100Tab2.Click += (s, e) => applyUnifiedGlassStrength(100, true);
+            if (btnGlass0Tab1 != null)   btnGlass0Tab1.Click   += (s, e) => applyUnifiedGlassStrength(0, true, false);
+            if (btnGlass65Tab1 != null)  btnGlass65Tab1.Click  += (s, e) => applyUnifiedGlassStrength(65, true, false);
+            if (btnGlass100Tab1 != null) btnGlass100Tab1.Click += (s, e) => applyUnifiedGlassStrength(100, true, false);
+            if (btnGlass0Tab2 != null)   btnGlass0Tab2.Click   += (s, e) => applyUnifiedGlassStrength(0, true, false);
+            if (btnGlass65Tab2 != null)  btnGlass65Tab2.Click  += (s, e) => applyUnifiedGlassStrength(65, true, false);
+            if (btnGlass100Tab2 != null) btnGlass100Tab2.Click += (s, e) => applyUnifiedGlassStrength(100, true, false);
 
             btnOpenDwmGui.Click += (s, e) =>
             {
