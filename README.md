@@ -9,6 +9,26 @@ An all-in-one, **zero-dependency single-file portable** classic Windows desktop 
 
 ---
 
+## 🖼️ Screenshots & Theme Previews | 软件界面与经典主题效果预览
+
+### 1. Application UI & Multi-Language Auto-Adaptation | 主程序界面与多语言自适应
+![Application UI Overview](docs/screenshots/app_overview.jpg)
+
+### 2. Classic Start Menu & Taskbar Showcases | 代表性经典主题（开始菜单 + 任务栏）式样
+
+| **Windows Vista Aero** *(Aurora 2K + Aero Glass Orb & Menu)* | **Windows 7 Aero** *(Harmony 2K + Superbar 2-Line Clock & Peek)* |
+| :---: | :---: |
+| ![Windows Vista Aero](docs/screenshots/theme_vista_aero.jpg) | ![Windows 7 Aero](docs/screenshots/theme_win7_aero.jpg) |
+| **Windows XP Luna Blue** *(Bliss 2K + Green Start & 2-Column Luna)* | **Windows Server 2003 Silver** *(Brushed Titanium-Silver Bar & Menu)* |
+| ![Windows XP Luna Blue](docs/screenshots/theme_winxp_luna.jpg) | ![Windows Server 2003 Silver](docs/screenshots/theme_win2003_silver.jpg) |
+
+<p align="center">
+  <b>Windows 98 Classic</b> <i>(3D Beveled Quick Launch Taskbar & Single-Column Classic Menu)</i><br/>
+  <img src="docs/screenshots/theme_win98_classic.jpg" width="82%" alt="Windows 98 Classic"/>
+</p>
+
+---
+
 ## 📦 Download Editions | 双版本下载说明
 
 Download directly from [**Releases**](https://github.com/nomooner/Windows-Classic-Theme-Center/releases):
