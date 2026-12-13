@@ -124,7 +124,7 @@ namespace RetroThemeCenter
         static readonly string LiveProgressFile = System.IO.Path.Combine(AppRoot, "live_progress.txt");
         static readonly string StagingUpdatesDir = System.IO.Path.Combine(AppRoot, "UpdatesStaging");
 
-        const string CurrentAppReleaseTag = "1.0.3";
+        const string CurrentAppReleaseTag = "1.0.4";
         const string ProjectGitHubRepo = "nomooner/Windows-Classic-Theme-Center";
         const string ProjectRepoUrl = "https://github.com/nomooner/Windows-Classic-Theme-Center";
         const string ProjectReleasesUrl = "https://github.com/nomooner/Windows-Classic-Theme-Center/releases";
@@ -198,6 +198,10 @@ namespace RetroThemeCenter
                         InstallBundledOpenShellSilent(true);
                         return 0;
                     }
+                    if (cmd == "--self-test")
+                    {
+                        return RunHeadlessSelfTest();
+                    }
                 }
 
                 EnsurePayloadExtracted();
@@ -211,6 +215,63 @@ namespace RetroThemeCenter
                 UiText t = T();
                 MessageBox.Show(t.StartupErrPrefix + ex.Message, t.AppTitle, MessageBoxButton.OK, MessageBoxImage.Error);
                 return 1;
+            }
+        }
+
+        static int RunHeadlessSelfTest()
+        {
+            try
+            {
+                // 1. Validate all 10 UI localizations and all 15 theme presets
+                foreach (var opt in L10n.SupportedLanguages)
+                {
+                    var lt = L10n.Get(opt.Code);
+                    if (lt == null || string.IsNullOrEmpty(lt.AppTitle) || string.IsNullOrEmpty(lt.BundledOfflineBanner))
+                        throw new Exception("Missing localization fields for " + opt.Code);
+                    var presets = GetPresetList(lt);
+                    if (presets == null || presets.Count < 15)
+                        throw new Exception("Unexpected preset count for " + opt.Code);
+                }
+
+                // 2. Validate embedded RetroPayload.zip integrity (all 3 plugins + 9 Open-Shell language DLLs)
+                var asm = Assembly.GetExecutingAssembly();
+                using (var stream = asm.GetManifestResourceStream("RetroPayload.zip"))
+                {
+                    if (stream == null) throw new Exception("Embedded RetroPayload.zip resource is missing.");
+                    using (var archive = new ZipArchive(stream, ZipArchiveMode.Read))
+                    {
+                        bool hasRb = false, hasOs = false, hasDwmGui = false, hasDwmHost = false, hasDwmExt = false, hasDwmIni = false;
+                        int osLangDlls = 0, wpCount = 0;
+                        foreach (var e in archive.Entries)
+                        {
+                            string fn = e.FullName.Replace('\\', '/');
+                            if (fn.Equals("RetroBar/App/RetroBar.exe", StringComparison.OrdinalIgnoreCase) && e.Length > 1024 * 1024) hasRb = true;
+                            if ((fn.StartsWith("OpenShell/OpenShellSetup64", StringComparison.OrdinalIgnoreCase) && fn.EndsWith(".msi", StringComparison.OrdinalIgnoreCase) && e.Length > 1024 * 1024) ||
+                                (fn.StartsWith("OpenShell/OpenShellSetup", StringComparison.OrdinalIgnoreCase) && fn.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && e.Length > 1024 * 1024))
+                                hasOs = true;
+                            if (fn.StartsWith("OpenShell/Languages/", StringComparison.OrdinalIgnoreCase) && fn.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) && e.Length > 10240)
+                                osLangDlls++;
+                            if (fn.Equals("DWMBlurGlass/DWMBlurGlassGUI.exe", StringComparison.OrdinalIgnoreCase) && e.Length > 50000) hasDwmGui = true;
+                            if (fn.Equals("DWMBlurGlass/DWMBlurGlassHost.dll", StringComparison.OrdinalIgnoreCase) && e.Length > 50000) hasDwmHost = true;
+                            if (fn.Equals("DWMBlurGlass/DWMBlurGlassExt.dll", StringComparison.OrdinalIgnoreCase) && e.Length > 50000) hasDwmExt = true;
+                            if (fn.Equals("DWMBlurGlass/data/Vista_Aero_Stable.ini", StringComparison.OrdinalIgnoreCase) && e.Length > 50) hasDwmIni = true;
+                            if (fn.StartsWith("Wallpapers/", StringComparison.OrdinalIgnoreCase) && e.Length > 10240) wpCount++;
+                        }
+                        if (!hasRb) throw new Exception("Self-test failed: RetroBar.exe missing or corrupted in payload.");
+                        if (!hasOs) throw new Exception("Self-test failed: Open-Shell MSI/EXE installer missing in payload.");
+                        if (osLangDlls < 9) throw new Exception("Self-test failed: Expected >= 9 Open-Shell language DLLs, found " + osLangDlls);
+                        if (!hasDwmGui || !hasDwmHost || !hasDwmExt || !hasDwmIni)
+                            throw new Exception("Self-test failed: DWMBlurGlass core binaries or tuned config missing in payload.");
+                        if (BundleWallpapers && wpCount < 30)
+                            throw new Exception("Self-test failed: Expected >= 30 wallpapers in Full edition, found " + wpCount);
+                    }
+                }
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                try { Console.Error.WriteLine("SELF_TEST_FAILED: " + ex.Message); } catch { }
+                return 2;
             }
         }
 
@@ -2966,6 +3027,9 @@ namespace RetroThemeCenter
                     <TextBlock Text='" + E(t.Sec2Title) + @"' Foreground='#334155' FontSize='13' FontWeight='Bold' Margin='2,0,0,5'/>
                     <Border Background='#FFFFFF' BorderBrush='#DCE4EE' BorderThickness='1' CornerRadius='10' Padding='14,10' Margin='0,0,0,10'>
                         <StackPanel>
+                            <Border Background='#F0FDF4' BorderBrush='#BBF7D0' BorderThickness='1' CornerRadius='7' Padding='10,6' Margin='0,0,0,8'>
+                                <TextBlock Text='" + E(t.BundledOfflineBanner) + @"' FontSize='11.4' Foreground='#166534' FontWeight='SemiBold' TextWrapping='Wrap'/>
+                            </Border>
                             <Grid Margin='0,0,0,5'>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width='230'/>
@@ -3557,6 +3621,25 @@ namespace RetroThemeCenter
                 txtVerOsCur.Text = GetCleanExeVersion(OpenShellExe, t);
                 txtVerDwmCur.Text = GetCleanExeVersion(DwmGuiExe, t);
 
+                if (txtVerRbCur.Text == t.VerNotInstalled)
+                {
+                    txtVerRbNote.Text = t.NoteNotInstalled;
+                    txtVerRbNote.Foreground = br("#0F766E");
+                    txtVerRbNote.ToolTip = t.NoteNotInstalled;
+                }
+                if (txtVerOsCur.Text == t.VerNotInstalled)
+                {
+                    txtVerOsNote.Text = t.NoteNotInstalled;
+                    txtVerOsNote.Foreground = br("#0F766E");
+                    txtVerOsNote.ToolTip = t.NoteNotInstalled;
+                }
+                if (txtVerDwmCur.Text == t.VerNotInstalled)
+                {
+                    txtVerDwmNote.Text = t.NoteNotInstalled;
+                    txtVerDwmNote.Foreground = br("#0F766E");
+                    txtVerDwmNote.ToolTip = t.NoteNotInstalled;
+                }
+
                 string dn10 = GetDotNetDesktopVersion(10);
                 string dn9 = GetDotNetDesktopVersion(9);
                 bool coreOk = File.Exists(RetroBarExe) && File.Exists(OpenShellExe) && File.Exists(DwmHostExe);
@@ -3886,9 +3969,10 @@ namespace RetroThemeCenter
                             newTb.Text = rel.Tag.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? rel.Tag : ("v" + rel.Tag);
                             if (curTb.Text == t.VerNotInstalled)
                             {
-                                newTb.Foreground = br("#D97706");
+                                newTb.Foreground = br("#0F766E");
+                                noteTb.Foreground = br("#0F766E");
                                 noteTb.Text = t.NoteNotInstalled;
-                                chk.IsChecked = true;
+                                chk.IsChecked = false;
                             }
                             else
                             {

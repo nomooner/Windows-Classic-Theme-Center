@@ -93,18 +93,45 @@ try {
             foreach ($f in (Get-ChildItem -Path $src64 -File)) {
                 Copy-Item -Path $f.FullName -Destination (Join-Path $appDst $f.Name) -Force
             }
-            foreach ($subDir in @("Themes", "BaseThemes", "Resources")) {
-                $uSub = Join-Path $src64 $subDir
-                $dSub = Join-Path $PayloadDir "RetroBar\Data\$subDir"
-                if (Test-Path $uSub) {
-                    New-Item -ItemType Directory -Force -Path $dSub | Out-Null
-                    foreach ($uf in (Get-ChildItem -Path $uSub -File)) {
-                        $targetFile = Join-Path $dSub $uf.Name
-                        # Preserve our custom 1:1 tuned XAML themes and Retina Start button assets
-                        if (-not (Test-Path $targetFile)) {
-                            Copy-Item -Path $uf.FullName -Destination $targetFile -Force
-                        }
-                    }
+            # Explicit allowlist of our custom-authored 1:1 themes and HD Start button resources.
+            # Upstream official base themes (System.xaml, Windows Vista Aero.xaml, Windows XP Blue.xaml, etc.)
+            # are ALWAYS updated from new upstream RetroBar releases so new RetroBar.exe never crashes on missing keys!
+            $protectedCustomFiles = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+            foreach ($pf in @(
+                "Windows Server 2003 Silver.xaml",
+                "Windows 8 Metro.xaml",
+                "Windows 95.xaml",
+                "Windows Vista Aero - Hidden Labels.xaml",
+                "Windows 7 Aero - Hidden Labels.xaml",
+                "Windows 7 Aero - Hidden Labels Small Spacing.xaml",
+                "Windows 7 Aero - Shown Labels.xaml",
+                "Windows 7 Aero - Shown Labels Small Icons.xaml",
+                "Windows 7 Aero - Shown Labels Small Spacing.xaml",
+                "start2003silverbutton.png",
+                "win7button.png",
+                "win7taskbar.png",
+                "win7taskbardark.png",
+                "win7showdesktop.png",
+                "win7traytoggleicon.png"
+            )) { [void]$protectedCustomFiles.Add($pf) }
+
+            # Sync upstream Themes/*.xaml -> BaseThemes/ (keeping upstream base themes up-to-date while protecting custom files)
+            $uThemes = Join-Path $src64 "Themes"
+            $dBase   = Join-Path $PayloadDir "RetroBar\Data\BaseThemes"
+            if (Test-Path $uThemes) {
+                New-Item -ItemType Directory -Force -Path $dBase | Out-Null
+                foreach ($uf in (Get-ChildItem -Path $uThemes -File)) {
+                    if ($protectedCustomFiles.Contains($uf.Name)) { continue }
+                    Copy-Item -Path $uf.FullName -Destination (Join-Path $dBase $uf.Name) -Force
+                }
+            }
+            $uRes = Join-Path $src64 "Resources"
+            $dRes = Join-Path $PayloadDir "RetroBar\Data\Resources"
+            if (Test-Path $uRes) {
+                New-Item -ItemType Directory -Force -Path $dRes | Out-Null
+                foreach ($uf in (Get-ChildItem -Path $uRes -File)) {
+                    if ($protectedCustomFiles.Contains($uf.Name)) { continue }
+                    Copy-Item -Path $uf.FullName -Destination (Join-Path $dRes $uf.Name) -Force
                 }
             }
         }
@@ -211,6 +238,13 @@ if (-not $DryRun) {
     $csText = [regex]::Replace($csText, 'payload_nowp_v\d+\.txt', "payload_nowp_v$newGen.txt")
     $csText = [regex]::Replace($csText, 'payload_clean_v\d+\.txt', "payload_clean_v$newGen.txt")
     [System.IO.File]::WriteAllText($ProgramCs, $csText, (New-Object System.Text.UTF8Encoding($false)))
+
+    $BuildPs1 = Join-Path $ProjectRoot "build.ps1"
+    if (Test-Path $BuildPs1) {
+        $bText = Get-Content -Path $BuildPs1 -Raw -Encoding UTF8
+        $bText = [regex]::Replace($bText, '\[string\]\$Version\s*=\s*"[^"]+"', "[string]`$Version = `"$newAppVer`"")
+        [System.IO.File]::WriteAllText($BuildPs1, $bText, (New-Object System.Text.UTF8Encoding($false)))
+    }
 
     $jsonOut = $state | ConvertTo-Json -Depth 4
     [System.IO.File]::WriteAllText($StateFile, $jsonOut + "`r`n", (New-Object System.Text.UTF8Encoding($false)))

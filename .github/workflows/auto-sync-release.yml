@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   sync-build-release:
@@ -36,6 +37,12 @@ jobs:
             powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\sync-upstream.ps1
           }
 
+      - name: Pre-Build Compatibility Gate (Payload Headers & WPF XamlReader Validation)
+        if: steps.sync.outputs.changed == 'true'
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verify-compatibility.ps1
+
       - name: Compile Portable EXE & Standard MSI Packages (Full + Lite)
         if: steps.sync.outputs.changed == 'true'
         env:
@@ -49,13 +56,19 @@ jobs:
             -AsciiNames
           Get-ChildItem .\dist
 
+      - name: Post-Build Availability Gate (EXE/MSI Verification & Headless --self-test)
+        if: steps.sync.outputs.changed == 'true'
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\verify-compatibility.ps1 -DistDir ".\dist"
+
       - name: Commit adapted upstream payload & version bump
         if: steps.sync.outputs.changed == 'true'
         shell: powershell
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add upstream-versions.json Program.cs payload/
+          git add upstream-versions.json Program.cs build.ps1 payload/
           git commit -m "chore(release): auto-sync upstream plugins and bump to v${{ steps.sync.outputs.new_version }}"
           git tag "v${{ steps.sync.outputs.new_version }}"
           git push origin main --tags
@@ -74,3 +87,24 @@ jobs:
             ".\dist\WindowsClassicThemeCenter_Lite_NoWallpapers_x64.msi#Windows Classic Theme Center (Lite Installer MSI / 无壁纸安装版)" `
             --title "v$ver — Windows Classic Theme Center | Windows 经典主题中心" `
             --notes-file ".\dist\release_notes.md"
+
+      - name: Open Compatibility Alert Issue on Failure (Keep Latest Release Safe)
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: powershell
+        run: |
+          $runUrl = "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          $title = "[Auto-Sync Alert] Upstream plugin compatibility check failed — Release aborted safely"
+          $body = @"
+          ### ⚠️ Automated Upstream Sync Aborted Safely
+
+          The scheduled/manual upstream sync workflow detected a compatibility, XAML parsing, or build verification failure.
+          **No broken commit was pushed and no broken Release was published** — existing users remain safely on the last verified release.
+
+          - **Workflow Run**: $runUrl
+          - **Triggered by**: `${{ github.event_name }}`
+
+          Please inspect the failed step in the workflow log above to adapt to the upstream plugin change.
+          "@
+          gh issue create --title $title --body $body
