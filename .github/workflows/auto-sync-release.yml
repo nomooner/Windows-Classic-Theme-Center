@@ -1,0 +1,76 @@
+name: Auto-Sync Upstream Plugins & Publish Release (EXE + MSI)
+
+on:
+  schedule:
+    # Runs automatically every day at 04:00 UTC (12:00 Beijing Time)
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+    inputs:
+      force_release:
+        description: 'Force rebuild and publish a new patch Release even if upstream versions have not changed'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  sync-build-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check & adapt upstream plugin releases (RetroBar, Open-Shell, DWMBlurGlass)
+        id: sync
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: powershell
+        run: |
+          if ("${{ inputs.force_release }}" -eq "true") {
+            powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\sync-upstream.ps1 -ForceRelease
+          } else {
+            powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\sync-upstream.ps1
+          }
+
+      - name: Compile Portable EXE & Standard MSI Packages (Full + Lite)
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 `
+            -OutDir ".\dist" `
+            -Version "${{ steps.sync.outputs.new_version }}" `
+            -BuildMsi `
+            -AsciiNames
+          Get-ChildItem .\dist
+
+      - name: Commit adapted upstream payload & version bump
+        if: steps.sync.outputs.changed == 'true'
+        shell: powershell
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add upstream-versions.json Program.cs payload/
+          git commit -m "chore(release): auto-sync upstream plugins and bump to v${{ steps.sync.outputs.new_version }}"
+          git tag "v${{ steps.sync.outputs.new_version }}"
+          git push origin main --tags
+
+      - name: Publish GitHub Release (Full/Lite EXE + Full/Lite MSI)
+        if: steps.sync.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: powershell
+        run: |
+          $ver = "${{ steps.sync.outputs.new_version }}"
+          gh release create "v$ver" `
+            ".\dist\WindowsClassicThemeCenter_Full_x64.exe#Windows Classic Theme Center (Full Portable EXE / 完整便携版)" `
+            ".\dist\WindowsClassicThemeCenter_Lite_NoWallpapers_x64.exe#Windows Classic Theme Center (Lite Portable EXE / 无壁纸便携版)" `
+            ".\dist\WindowsClassicThemeCenter_Full_x64.msi#Windows Classic Theme Center (Full Installer MSI / 完整安装版)" `
+            ".\dist\WindowsClassicThemeCenter_Lite_NoWallpapers_x64.msi#Windows Classic Theme Center (Lite Installer MSI / 无壁纸安装版)" `
+            --title "v$ver — Windows Classic Theme Center | Windows 经典主题中心" `
+            --notes-file ".\dist\release_notes.md"
