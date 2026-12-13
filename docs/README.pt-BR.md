@@ -1,0 +1,75 @@
+# Central de Temas Clássicos do Windows (Windows Classic Theme Center)
+
+<p align="center">
+  <a href="../README.md">English</a> |
+  <a href="README.zh-CN.md">简体中文</a> |
+  <a href="README.zh-TW.md">繁體中文</a> |
+  <a href="README.ja-JP.md">日本語</a> |
+  <a href="README.ko-KR.md">한국어</a> |
+  <a href="README.de-DE.md">Deutsch</a> |
+  <a href="README.fr-FR.md">Français</a> |
+  <a href="README.es-ES.md">Español</a> |
+  <a href="README.ru-RU.md">Русский</a> |
+  <b>Português</b>
+</p>
+
+Uma central completa e sem dependências prévias para **Windows 10 / Windows 11 (x64)** que restaura **15 temas clássicos do Windows (1:1)** (do Windows 95 ao Windows 8.1), com **detecção automática em 10 idiomas**, implantação em um clique de runtimes e símbolos DWM, **executável portátil `.exe` e instalador padrão `.msi`**, além de **atualização e empacotamento automáticos (CI/CD)** acompanhando novas versões dos plugins oficiais.
+
+- **Autor**: KKpoler ([@nomooner](https://github.com/nomooner))
+- **Downloads**: [GitHub Releases](https://github.com/nomooner/Windows-Classic-Theme-Center/releases)
+
+---
+
+## 🖼️ Capturas de Tela e Prévia dos Temas
+
+### 1. Interface Principal e Adaptação Multilíngue
+![UI Overview](screenshots/app_overview.jpg)
+
+### 2. Exemplos de Menu Iniciar e Barra de Tarefas Clássicos
+
+| **Windows Vista Aero** *(Aurora 2K + Orbe e menu Aero Glass)* | **Windows 7 Aero** *(Harmony 2K + Relógio em 2 linhas e Peek)* |
+| :---: | :---: |
+| ![Windows Vista Aero](screenshots/theme_vista_aero.jpg) | ![Windows 7 Aero](screenshots/theme_win7_aero.jpg) |
+| **Windows XP Azul Luna** *(Bliss 2K + Botão Iniciar verde)* | **Windows Server 2003 Prata** *(Barra e menu titânio escovado)* |
+| ![Windows XP Luna Blue](screenshots/theme_winxp_luna.jpg) | ![Windows Server 2003 Silver](screenshots/theme_win2003_silver.jpg) |
+
+<p align="center">
+  <b>Windows 98 Clássico</b> <i>(Barra Inicialização Rápida 3D e menu clássico de coluna única)</i><br/>
+  <img src="screenshots/theme_win98_classic.jpg" width="82%" alt="Windows 98 Classic"/>
+</p>
+
+---
+
+## 📦 Pacotes para Download (Portátil `.exe` e Instalador `.msi`)
+
+| Tipo de Pacote | Arquivo em Releases | Descrição |
+| :--- | :--- | :--- |
+| **Portátil Completa (`.exe`)** | `WindowsClassicThemeCenter_Full_x64.exe` | Executável único sem instalação com os 15 temas, 3 motores, 10 idiomas e **38 papéis de parede HD 2K/4K re-renderizados**. |
+| **Portátil Leve (`.exe`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.exe` | Edição leve (~20 MB) sem papéis de parede integrados; mantém seu papel de parede atual. |
+| **Instalador Completo (`.msi`)** | `WindowsClassicThemeCenter_Full_x64.msi` | Instalador padrão do Windows (atalhos no Menu Iniciar/Área de Trabalho, atualização direta e desinstalação limpa). |
+| **Instalador Leve (`.msi`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.msi` | Instalador padrão do Windows (`.msi`) — Edição leve sem papéis de parede. |
+
+---
+
+## ✨ Recursos Principais
+
+1. **15 Temas Clássicos do Windows Recriados 1:1**: `Vista Aero`, `Win7 Aero`, `Vista Basic`, `Longhorn 4074`, `Win8.1 Metro`, `WinXP (Azul / Oliva / Prata / Royale / Zune)`, `Server 2003 Prata`, `Win2000`, `WinMe`, `Win98`, `Win95`.
+2. **Estilo e Escala Independentes**: Apenas ícones / Compacto / Clássico largo, escala `120% (padrão 2K)`, multimonitor e restauração da área de trabalho nativa em um clique (inicialização automática desativada por padrão).
+3. **10 Idiomas Automáticos com Fallback em Inglês**: Detecta o idioma do Windows e define inglês automaticamente em qualquer plugin que não possua tradução local.
+4. **Sincronização e Publicação Automática (CI/CD)**: O GitHub Actions monitora diariamente novas versões do `RetroBar`, `Open-Shell` e `DWMBlurGlass`, adapta as configurações preservando os temas personalizados e publica novos pacotes `.exe` e `.msi` automaticamente.
+
+---
+
+## 🎨 Direitos Autorais dos Papéis de Parede HD Re-renderizados
+
+Todos os papéis de parede clássicos incluídos na **Edição Completa** são **imagens em alta definição 2K / 4K redesenhadas e re-renderizadas** para monitores modernos. Os conceitos visuais originais, marcas registradas e direitos autorais pertencem aos respectivos detentores de direitos de cada sistema operacional (**Microsoft**, **Apple**, **Canonical**, etc.), sendo disponibilizados exclusivamente para fins nostálgicos e educacionais sem fins lucrativos.
+
+---
+
+## 🙏 Créditos Open Source
+
+| Componente | Autor | Licença | Repositório Oficial |
+| :--- | :--- | :--- | :--- |
+| **RetroBar** | `dremin` | MIT License | https://github.com/dremin/RetroBar |
+| **Open-Shell** | `Open-Shell Team` | MIT License | https://github.com/Open-Shell/Open-Shell-Menu |
+| **DWMBlurGlass** | `Maplespe` | LGPL-3.0 License | https://github.com/Maplespe/DWMBlurGlass |

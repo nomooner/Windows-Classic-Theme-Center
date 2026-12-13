@@ -95,7 +95,7 @@ namespace RetroThemeCenter
         static readonly string RetroBarData = System.IO.Path.Combine(LocalApp, "RetroBar");
         static readonly string RetroBarThemesDir = System.IO.Path.Combine(RetroBarData, "Themes");
         static readonly string WallpapersDir = System.IO.Path.Combine(AppRoot, "Wallpapers");
-        static readonly string OpenShellInstaller = System.IO.Path.Combine(AppRoot, "OpenShell", "OpenShellSetup_4_4_198.exe");
+        static readonly string OpenShellAppDir = System.IO.Path.Combine(AppRoot, "OpenShell");
         static readonly string OpenShellBundledLangDir = System.IO.Path.Combine(AppRoot, "OpenShell", "Languages");
         static readonly string OpenShellInstallDir = System.IO.Path.Combine(ProgFiles, "Open-Shell");
         static readonly string OpenShellExe = System.IO.Path.Combine(OpenShellInstallDir, "StartMenu.exe");
@@ -108,10 +108,10 @@ namespace RetroThemeCenter
         static readonly string UserDwmLangTemplatesDir = System.IO.Path.Combine(AppRoot, "DwmLangTemplates");
 #if NO_WALLPAPERS
         static readonly bool BundleWallpapers = false;
-        static readonly string PayloadMarker = System.IO.Path.Combine(AppRoot, "payload_nowp_v10.txt");
+        static readonly string PayloadMarker = System.IO.Path.Combine(AppRoot, "payload_nowp_v11.txt");
 #else
         static readonly bool BundleWallpapers = true;
-        static readonly string PayloadMarker = System.IO.Path.Combine(AppRoot, "payload_clean_v10.txt");
+        static readonly string PayloadMarker = System.IO.Path.Combine(AppRoot, "payload_clean_v11.txt");
 #endif
         static readonly string OrigWallpaperPrefFile = System.IO.Path.Combine(AppRoot, "native_wallpaper.txt");
 
@@ -250,6 +250,14 @@ namespace RetroThemeCenter
 
                         string oldCli = System.IO.Path.Combine(WallpapersDir, @"Linux-CLI\Linux_CLI_CheatSheet_2K.png");
                         if (File.Exists(oldCli)) File.Delete(oldCli);
+
+                        if (Directory.Exists(OpenShellAppDir))
+                        {
+                            foreach (var oldSetup in Directory.GetFiles(OpenShellAppDir, "OpenShellSetup*.exe"))
+                            {
+                                try { File.Delete(oldSetup); } catch { }
+                            }
+                        }
                     }
                     catch { }
                 }
@@ -1342,6 +1350,19 @@ namespace RetroThemeCenter
             }
         }
 
+        static string GetBundledOpenShellInstaller()
+        {
+            try
+            {
+                if (!Directory.Exists(OpenShellAppDir)) return null;
+                var files = Directory.GetFiles(OpenShellAppDir, "OpenShellSetup*.exe")
+                                     .OrderByDescending(f => f, StringComparer.OrdinalIgnoreCase)
+                                     .ToList();
+                return files.Count > 0 ? files[0] : null;
+            }
+            catch { return null; }
+        }
+
         static void BootstrapEnvironment(bool upgradeLatest, bool applySysOpt)
         {
             UiText t = T();
@@ -1349,12 +1370,32 @@ namespace RetroThemeCenter
             EnsurePayloadExtracted();
             EnsureDwmDirectoryPermissions();
 
-            if (!File.Exists(OpenShellExe) && File.Exists(OpenShellInstaller))
+            string bundledOsSetup = GetBundledOpenShellInstaller();
+            bool needInstallOrUpgradeOs = false;
+            if (!string.IsNullOrEmpty(bundledOsSetup) && File.Exists(bundledOsSetup))
+            {
+                if (!File.Exists(OpenShellExe))
+                    needInstallOrUpgradeOs = true;
+                else
+                {
+                    string instVer = GetCleanExeVersion(OpenShellExe, t);
+                    string bundVer = GetCleanExeVersion(bundledOsSetup, t);
+                    if (CompareVersions(instVer, bundVer) < 0)
+                        needInstallOrUpgradeOs = true;
+                }
+            }
+
+            if (needInstallOrUpgradeOs)
             {
                 WriteLiveProgress(t.ProgInstallingOpenShell);
                 bool keepAuto = IsOpenShellAutoStart();
-                UnblockFile(OpenShellInstaller);
-                RunHiddenCode(OpenShellInstaller, "/qn ADDLOCAL=StartMenu");
+                if (File.Exists(OpenShellExe))
+                {
+                    RunHiddenCode(OpenShellExe, "-exit");
+                    Thread.Sleep(350);
+                }
+                UnblockFile(bundledOsSetup);
+                RunHiddenCode(bundledOsSetup, "/qn ADDLOCAL=StartMenu");
                 if (!keepAuto)
                 {
                     try
@@ -2012,9 +2053,20 @@ namespace RetroThemeCenter
             string optTag = cfg.MenuStyle == "Classic1" ? "SkinOptionsC1"
                           : cfg.MenuStyle == "Classic2" ? "SkinOptionsC2" : "SkinOptionsW7";
 
+            string osVer = "4.4.198";
+            try
+            {
+                if (File.Exists(OpenShellExe))
+                {
+                    string v = NormalizeVer(FileVersionInfo.GetVersionInfo(OpenShellExe).ProductVersion);
+                    if (!string.IsNullOrEmpty(v)) osVer = v;
+                }
+            }
+            catch { }
+
             var sb = new StringBuilder();
             sb.AppendLine("<?xml version=\"1.0\"?>");
-            sb.AppendLine("<Settings component=\"StartMenu\" version=\"4.4.198\">");
+            sb.AppendLine("<Settings component=\"StartMenu\" version=\"" + esc(osVer) + "\">");
             sb.AppendLine("\t<Language value=\"" + esc(osLang) + "\"/>");
             sb.AppendLine("\t<MenuStyle value=\"" + esc(cfg.MenuStyle) + "\"/>");
             sb.AppendLine("\t<SkinC1 value=\"" + esc(cfg.SkinC1 ?? "Classic Skin") + "\"/>");
@@ -2817,7 +2869,10 @@ namespace RetroThemeCenter
                             </Grid>
 
                             <Border Background='#F8FAFC' BorderBrush='#E2E8F0' BorderThickness='1' CornerRadius='7' Padding='10,7'>
-                                <TextBlock Text='" + E(t.AboutLicenseNote) + @"' FontSize='11.2' Foreground='#64748B' TextWrapping='Wrap'/>
+                                <StackPanel>
+                                    <TextBlock Text='" + E(t.AboutLicenseNote) + @"' FontSize='11.1' Foreground='#64748B' TextWrapping='Wrap'/>
+                                    <TextBlock Text='" + E(t.AboutWallpaperNote) + @"' FontSize='11.1' Foreground='#64748B' TextWrapping='Wrap' Margin='0,4,0,0'/>
+                                </StackPanel>
                             </Border>
                         </StackPanel>
                     </Border>
@@ -3744,7 +3799,8 @@ namespace RetroThemeCenter
 
                 string cleanTag = latestSelfRel.Tag.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? latestSelfRel.Tag : ("v" + latestSelfRel.Tag);
                 string dlTitle = string.Format(t.AboutSelfDownloadingFmt, cleanTag);
-                string newExePath = selfPath + ".new";
+                Directory.CreateDirectory(StagingUpdatesDir);
+                string newExePath = System.IO.Path.Combine(StagingUpdatesDir, "SelfUpdate_New.exe");
 
                 btnCheckSelfUpdate.IsEnabled = false;
                 btnRunSelfUpdate.IsEnabled = false;
@@ -3817,15 +3873,42 @@ namespace RetroThemeCenter
                         txtStatus.Text = t.AboutSelfApplying;
                         window.Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.Background);
 
-                        string cmdArgs = "/c ping 127.0.0.1 -n 2 > nul & move /y \"" + newExePath + "\" \"" + selfPath + "\" > nul & start \"\" \"" + selfPath + "\"";
-                        Process.Start(new ProcessStartInfo
+                        bool needsAdminReplace = false;
+                        try
                         {
-                            FileName = "cmd.exe",
-                            Arguments = cmdArgs,
-                            CreateNoWindow = true,
-                            UseShellExecute = false,
-                            WindowStyle = ProcessWindowStyle.Hidden
-                        });
+                            string selfDir = System.IO.Path.GetDirectoryName(selfPath);
+                            string probe = System.IO.Path.Combine(selfDir, ".upd_write_test_" + Guid.NewGuid().ToString("N"));
+                            File.WriteAllText(probe, "1");
+                            File.Delete(probe);
+                        }
+                        catch
+                        {
+                            needsAdminReplace = true;
+                        }
+
+                        string cmdArgs = "/c ping 127.0.0.1 -n 2 > nul & move /y \"" + newExePath + "\" \"" + selfPath + "\" > nul & start \"\" \"" + selfPath + "\"";
+                        if (needsAdminReplace)
+                        {
+                            Process.Start(new ProcessStartInfo
+                            {
+                                FileName = "cmd.exe",
+                                Arguments = cmdArgs,
+                                Verb = "runas",
+                                UseShellExecute = true,
+                                WindowStyle = ProcessWindowStyle.Hidden
+                            });
+                        }
+                        else
+                        {
+                            Process.Start(new ProcessStartInfo
+                            {
+                                FileName = "cmd.exe",
+                                Arguments = cmdArgs,
+                                CreateNoWindow = true,
+                                UseShellExecute = false,
+                                WindowStyle = ProcessWindowStyle.Hidden
+                            });
+                        }
                         Application.Current.Shutdown();
                     }));
                 });

@@ -224,6 +224,7 @@ namespace RetroThemeCenter
         public string AboutDwmDesc;
         public string BtnVisitRepo;
         public string AboutLicenseNote;
+        public string AboutWallpaperNote;
     }
 
     public static class L10n
@@ -719,7 +720,8 @@ namespace RetroThemeCenter
                 AboutDwmMeta = "作者：Maplespe   |   开源协议：LGPL-3.0 License",
                 AboutDwmDesc = "提供 Windows 10 / 11 全局 DWM 窗口标题栏 Aero 毛玻璃渲染、反射纹理及内核符号自动匹配。",
                 BtnVisitRepo = "访问项目地址",
-                AboutLicenseNote = "开源致谢声明：本项目遵循各上游组件开源许可证（MIT / LGPL-3.0）集成官方原版组件与精细调校配置，在此向三位核心开源作者致谢。您可随时访问上述官方仓库或在「环境部署」页独立更新任意组件。"
+                AboutLicenseNote = "开源致谢声明：本项目遵循各上游组件开源许可证（MIT / LGPL-3.0）集成官方原版组件与精细调校配置，在此向三位核心开源作者致谢。您可随时访问上述官方仓库或在「环境部署」页独立更新任意组件。",
+                AboutWallpaperNote = "壁纸版权说明：完整版所附带的经典风格壁纸均为面向现代 2K / 4K 高分屏重绘渲染的高清图像，其原始视觉设计及对应操作系统商标版权均归各操作系统版权方（Microsoft、Apple、Canonical 等）所有，仅供非商业桌面怀旧交流使用。"
             };
 
             // ==================== 2. zh-TW (繁體中文) ====================
@@ -940,7 +942,8 @@ namespace RetroThemeCenter
                 AboutDwmMeta = "作者：Maplespe   |   開源授權：LGPL-3.0 License",
                 AboutDwmDesc = "提供 Windows 10 / 11 全域 DWM 視窗標題列 Aero 毛玻璃渲染、反射紋理及核心符號自動匹配。",
                 BtnVisitRepo = "造訪專案位址",
-                AboutLicenseNote = "開源致謝聲明：本專案遵循各上游元件開源授權條款（MIT / LGPL-3.0）整合官方原版程式與調校設定，特此向三位開源作者致謝。您可隨時造訪上述官方儲存庫或在「環境部署」頁獨立更新任意外掛。"
+                AboutLicenseNote = "開源致謝聲明：本專案遵循各上游元件開源授權條款（MIT / LGPL-3.0）整合官方原版程式與調校設定，特此向三位開源作者致謝。您可隨時造訪上述官方儲存庫或在「環境部署」頁獨立更新任意外掛。",
+                AboutWallpaperNote = "桌布版權說明：完整版所附帶的經典風格桌布均為針對現代 2K / 4K 高解析度螢幕重繪渲染的高清圖像，其原始視覺設計及對應作業系統商標版權均歸各作業系統版權方（Microsoft、Apple、Canonical 等）所有，僅供非商業懷舊學習交流使用。"
             };
 
             // ==================== 3. en-US (English - Default / Fallback) ====================
@@ -1161,7 +1164,8 @@ namespace RetroThemeCenter
                 AboutDwmMeta = "Author: Maplespe   |   License: LGPL-3.0 License",
                 AboutDwmDesc = "Global Windows 10 / 11 DWM titlebar Aero Glass blur, reflection texture & automatic symbol matcher.",
                 BtnVisitRepo = "View on GitHub",
-                AboutLicenseNote = "Open-Source Notice: This project integrates unmodified upstream binaries with curated 1:1 theme configurations in compliance with their MIT and LGPL-3.0 licenses. Special thanks to all upstream authors."
+                AboutLicenseNote = "Open-Source Notice: This project integrates unmodified upstream binaries with curated 1:1 theme configurations in compliance with their MIT and LGPL-3.0 licenses. Special thanks to all upstream authors.",
+                AboutWallpaperNote = "Wallpaper Copyright Notice: All classic-style wallpapers in the Full Edition are high-definition 2K / 4K re-rendered and remade images adapted for modern displays; original visual designs and OS trademarks belong to their respective copyright holders (Microsoft, Apple, Canonical, etc.) for non-commercial tribute use only."
             };
 
             // ==================== 4. ja-JP (日本語) ====================
@@ -1382,7 +1386,8 @@ namespace RetroThemeCenter
                 AboutDwmMeta = "作成者: Maplespe   |   ライセンス: LGPL-3.0 License",
                 AboutDwmDesc = "Windows 10 / 11 ウィンドウタイトルバーの Aero グラスぼかし・反射テクスチャおよび DWM シンボル自動照合。",
                 BtnVisitRepo = "GitHub を開く",
-                AboutLicenseNote = "オープンソース謝辞: 本プロジェクトは各上流プロジェクトのライセンス（MIT / LGPL-3.0）に準拠して公式バイナリと最適化構成を統合しています。各開発者の皆様に心より感謝申し上げます。"
+                AboutLicenseNote = "オープンソース謝辞: 本プロジェクトは各上流プロジェクトのライセンス（MIT / LGPL-3.0）に準拠して公式バイナリと最適化構成を統合しています。各開発者の皆様に心より感謝申し上げます。",
+                AboutWallpaperNote = "壁紙の著作権表記: フル版に含まれるクラシック風壁紙はすべて現代の 2K / 4K 高解像度画面向けに再描画・高精細レンダリングされた画像であり、元のデザインおよび OS 商標の著作権は各 OS の権利者（Microsoft、Apple、Canonical 等）に帰属します（非商用・学習目的限定）。"
             };
 
             // ==================== 5. ko-KR (한국어) ====================
@@ -1603,7 +1608,8 @@ namespace RetroThemeCenter
                 AboutDwmMeta = "개발자: Maplespe   |   라이선스: LGPL-3.0 License",
                 AboutDwmDesc = "Windows 10 / 11 전역 창 제목 표시줄 Aero 글래스 블러, 반사 텍스처 및 커널 심볼 자동 매칭.",
                 BtnVisitRepo = "GitHub 방문",
-                AboutLicenseNote = "오픈소스 고지: 본 프로젝트는 상위 오픈소스 컴포넌트의 라이선스(MIT / LGPL-3.0)를 준수하여 공식 바이너리와 최적화된 테마 구성을 통합하였습니다. 모든 오픈소스 개발자분들께 감사드립니다."
+                AboutLicenseNote = "오픈소스 고지: 본 프로젝트는 상위 오픈소스 컴포넌트의 라이선스(MIT / LGPL-3.0)를 준수하여 공식 바이너리와 최적화된 테마 구성을 통합하였습니다. 모든 오픈소스 개발자분들께 감사드립니다.",
+                AboutWallpaperNote = "배경화면 저작권 안내: 전체판에 포함된 클래식 배경화면은 현대 2K / 4K 고해상도 디스플레이에 맞춰 재렌더링 및 리메이크된 고화질 이미지이며, 원본 디자인 및 운영체제 상표 저작권은 각 OS 저작권자(Microsoft, Apple, Canonical 등)에게 귀속됩니다(비상업적 용도 전용)."
             };
 
             // ==================== 6. de-DE (Deutsch) ====================
@@ -1824,7 +1830,8 @@ namespace RetroThemeCenter
                 AboutDwmMeta = "Autor: Maplespe   |   Lizenz: LGPL-3.0 License",
                 AboutDwmDesc = "Globaler Windows 10 / 11 DWM Aero-Glass-Unschärfeeffekt, Reflexionstextur und automatischer Symbolabgleich.",
                 BtnVisitRepo = "GitHub öffnen",
-                AboutLicenseNote = "Open-Source-Hinweis: Dieses Projekt integriert unveränderte Originalkomponenten gemäß deren MIT- und LGPL-3.0-Lizenzen. Herzlichen Dank an alle Upstream-Entwickler."
+                AboutLicenseNote = "Open-Source-Hinweis: Dieses Projekt integriert unveränderte Originalkomponenten gemäß deren MIT- und LGPL-3.0-Lizenzen. Herzlichen Dank an alle Upstream-Entwickler.",
+                AboutWallpaperNote = "Hintergrundbild-Urheberrecht: Alle Hintergrundbilder der Vollversion sind für moderne 2K/4K-Displays neu gerenderte HD-Grafiken; ursprüngliche Designs und OS-Markenrechte liegen bei den jeweiligen Rechteinhabern (Microsoft, Apple, Canonical usw., nur zur nichtkommerziellen Nutzung)."
             };
 
             // ==================== 7. fr-FR (Français) ====================
@@ -2045,7 +2052,8 @@ namespace RetroThemeCenter
                 AboutDwmMeta = "Auteur : Maplespe   |   Licence : LGPL-3.0 License",
                 AboutDwmDesc = "Effet Aero Glass global DWM pour barres de titre Windows 10 / 11, reflets et synchronisation de symboles.",
                 BtnVisitRepo = "Voir sur GitHub",
-                AboutLicenseNote = "Mention Open Source : Ce projet intègre les composants officiels conformément à leurs licences MIT et LGPL-3.0. Un grand merci aux auteurs respectifs."
+                AboutLicenseNote = "Mention Open Source : Ce projet intègre les composants officiels conformément à leurs licences MIT et LGPL-3.0. Un grand merci aux auteurs respectifs.",
+                AboutWallpaperNote = "Droits d'auteur des fonds d'écran : Les fonds d'écran de l'édition complète sont des images HD 2K / 4K redessinées et re-rendues pour écrans modernes ; les concepts visuels originaux et marques appartiennent aux éditeurs des systèmes respectifs (Microsoft, Apple, Canonical, etc., usage non commercial uniquement)."
             };
 
             // ==================== 8. es-ES (Español) ====================
@@ -2266,7 +2274,8 @@ namespace RetroThemeCenter
                 AboutDwmMeta = "Autor: Maplespe   |   Licencia: LGPL-3.0 License",
                 AboutDwmDesc = "Efecto Aero Glass global DWM en barras de título de Windows 10 / 11, reflejos y descarga automática de símbolos.",
                 BtnVisitRepo = "Ver en GitHub",
-                AboutLicenseNote = "Aviso Open Source: Este proyecto integra los binarios originales respetando sus licencias MIT y LGPL-3.0. Agradecimiento especial a sus autores originales."
+                AboutLicenseNote = "Aviso Open Source: Este proyecto integra los binarios originales respetando sus licencias MIT y LGPL-3.0. Agradecimiento especial a sus autores originales.",
+                AboutWallpaperNote = "Aviso sobre fondos de pantalla: Los fondos incluidos en la Edición Completa son imágenes HD 2K / 4K redibujadas y re-renderizadas para pantallas modernas; los diseños originales y marcas registradas pertenecen a los titulares de cada sistema operativo (Microsoft, Apple, Canonical, etc., solo uso no comercial)."
             };
 
             // ==================== 9. ru-RU (Русский) ====================
@@ -2487,7 +2496,8 @@ namespace RetroThemeCenter
                 AboutDwmMeta = "Автор: Maplespe   |   Лицензия: LGPL-3.0 License",
                 AboutDwmDesc = "Глобальный эффект стекла Aero Glass для заголовков окон Windows 10 / 11 и автоподбор символов DWM.",
                 BtnVisitRepo = "Открыть GitHub",
-                AboutLicenseNote = "Уведомление Open Source: Проект объединяет оригинальные компоненты в соответствии с лицензиями MIT и LGPL-3.0. Благодарим авторов всех используемых проектов."
+                AboutLicenseNote = "Уведомление Open Source: Проект объединяет оригинальные компоненты в соответствии с лицензиями MIT и LGPL-3.0. Благодарим авторов всех используемых проектов.",
+                AboutWallpaperNote = "Авторские права на обои: все классические обои в полной версии являются перерисованными и заново отрендеренными HD-изображениями 2K / 4K; права на оригинальные концепции и товарные знаки ОС принадлежат их правообладателям (Microsoft, Apple, Canonical и др., только для некоммерческого использования)."
             };
 
             // ==================== 10. pt-BR (Português) ====================
@@ -2708,7 +2718,8 @@ namespace RetroThemeCenter
                 AboutDwmMeta = "Autor: Maplespe   |   Licença: LGPL-3.0 License",
                 AboutDwmDesc = "Efeito Aero Glass global DWM nas barras de título do Windows 10 / 11, reflexos e símbolos automáticos.",
                 BtnVisitRepo = "Abrir GitHub",
-                AboutLicenseNote = "Aviso Open Source: Este projeto integra os binários originais em conformidade com suas licenças MIT e LGPL-3.0. Agradecimento especial aos desenvolvedores originais."
+                AboutLicenseNote = "Aviso Open Source: Este projeto integra os binários originais em conformidade com suas licenças MIT e LGPL-3.0. Agradecimento especial aos desenvolvedores originais.",
+                AboutWallpaperNote = "Direitos autorais dos papéis de parede: Todos os papéis de parede da Edição Completa são imagens HD 2K / 4K redesenhadas e re-renderizadas para telas modernas; os designs originais e marcas pertencem aos detentores de direitos de cada sistema operacional (Microsoft, Apple, Canonical etc., apenas uso não comercial)."
             };
         }
     }

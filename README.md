@@ -1,20 +1,31 @@
-# Windows Classic Theme Center | Windows 经典主题中心
+# Windows Classic Theme Center
 
-An all-in-one, **zero-dependency single-file portable** classic Windows desktop & Aero Glass theme center for **Windows 10 / Windows 11 (x64)** — restoring **15 authentic 1:1 classic Windows themes** (from Windows 95 to Windows 8.1) with automatic **10-language localization**, cross-PC one-click runtime & DWM symbol setup, and selective online updates.
+<p align="center">
+  <b>English</b> |
+  <a href="docs/README.zh-CN.md">简体中文</a> |
+  <a href="docs/README.zh-TW.md">繁體中文</a> |
+  <a href="docs/README.ja-JP.md">日本語</a> |
+  <a href="docs/README.ko-KR.md">한국어</a> |
+  <a href="docs/README.de-DE.md">Deutsch</a> |
+  <a href="docs/README.fr-FR.md">Français</a> |
+  <a href="docs/README.es-ES.md">Español</a> |
+  <a href="docs/README.ru-RU.md">Русский</a> |
+  <a href="docs/README.pt-BR.md">Português</a>
+</p>
 
-一款**单文件零依赖便携版** Windows 10 / 11 (x64) 经典桌面与 Aero 毛玻璃主题中心：一键 1:1 还原从 **Windows 95 到 Windows 8.1 共 15 款经典系统主题**，支持 **10 国语言根据系统环境自动识别切换**、跨新电脑一键部署运行环境与匹配本机 DWM 内核符号，以及内置插件与主程序在线自动更新。
+An all-in-one, zero-dependency **Windows 10 / Windows 11 (x64)** classic desktop & Aero Glass theme center — restoring **15 authentic 1:1 classic Windows themes** (from Windows 95 to Windows 8.1) with automatic **10-language localization**, cross-PC one-click runtime & DWM symbol setup, **portable `.exe` & standard `.msi` installers**, and **automated CI/CD synchronization** with upstream plugin releases.
 
-- **Author / 作者**: KKpoler ([@nomooner](https://github.com/nomooner))
-- **Releases / 下载发布页**: [GitHub Releases](https://github.com/nomooner/Windows-Classic-Theme-Center/releases)
+- **Author**: KKpoler ([@nomooner](https://github.com/nomooner))
+- **Downloads**: [GitHub Releases](https://github.com/nomooner/Windows-Classic-Theme-Center/releases)
 
 ---
 
-## 🖼️ Screenshots & Theme Previews | 软件界面与经典主题效果预览
+## 🖼️ Screenshots & Theme Previews
 
-### 1. Application UI & Multi-Language Auto-Adaptation | 主程序界面与多语言自适应
+### 1. Application UI & 10-Language Auto-Adaptation
 ![Application UI Overview](docs/screenshots/app_overview.jpg)
 
-### 2. Classic Start Menu & Taskbar Showcases | 代表性经典主题（开始菜单 + 任务栏）式样
+### 2. Classic Start Menu & Taskbar Showcases
 
 | **Windows Vista Aero** *(Aurora 2K + Aero Glass Orb & Menu)* | **Windows 7 Aero** *(Harmony 2K + Superbar 2-Line Clock & Peek)* |
 | :---: | :---: |
@@ -29,52 +40,54 @@ An all-in-one, **zero-dependency single-file portable** classic Windows desktop 
 
 ---
 
-## 📦 Download Editions | 双版本下载说明
+## 📦 Download Packages (Portable `.exe` & Standard `.msi`)
 
-Download directly from [**Releases**](https://github.com/nomooner/Windows-Classic-Theme-Center/releases):
+All packages are published on [**GitHub Releases**](https://github.com/nomooner/Windows-Classic-Theme-Center/releases):
 
-| Edition / 版本 | Release Asset / 文件名 | Description / 说明 |
+| Package Type | Release Asset Filename | Description |
 | :--- | :--- | :--- |
-| **Full Edition**<br>**完整带壁纸版** | `WindowsClassicThemeCenter_Full_x64.exe` | Includes all 15 classic themes, 3 core engines, multi-language packs, and **38 native 2K/4K classic OS wallpapers**.<br>内置全部 15 款主题、三大核心组件、多语言包及 **38 张历代系统原版 2K/4K 高清默认壁纸**。 |
-| **Lite Edition**<br>**无壁纸精简版** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.exe` | Ultra-compact (~20 MB), includes all 15 themes & Aero Glass features while **preserving your current desktop wallpaper**.<br>体积精简（约 20 MB），包含全部 15 款主题与窗口毛玻璃功能，切换主题时**保留当前系统壁纸不变**。 |
+| **Portable Full (`.exe`)** | `WindowsClassicThemeCenter_Full_x64.exe` | Single-file green portable edition bundling all 15 themes, 3 core engines, 10-language packs, and **38 HD 2K/4K remade wallpapers**. |
+| **Portable Lite (`.exe`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.exe` | Lightweight (~20 MB) single-file portable edition with all 15 themes & Aero Glass while **keeping your current wallpaper**. |
+| **Installer Full (`.msi`)** | `WindowsClassicThemeCenter_Full_x64.msi` | Standard Windows Installer (`Program Files` + Start Menu/Desktop shortcuts + clean uninstaller & seamless version upgrades) — Full Edition. |
+| **Installer Lite (`.msi`)** | `WindowsClassicThemeCenter_Lite_NoWallpapers_x64.msi` | Standard Windows Installer (`.msi`) — Lightweight No-Wallpaper Edition. |
 
 ---
 
-## ✨ Key Features | 核心特性
+## ✨ Key Features
 
-1. **15 Authentic 1:1 Classic Windows Themes | 15 款 1:1 还原经典主题**
+1. **15 Authentic 1:1 Classic Windows Themes**
    - **Aero & Modern Era**: `Windows Vista Aero`, `Windows 7 Aero` (2-line clock + Show Desktop Peek), `Windows Vista Basic`, `Windows Longhorn 4074 (Slate Aero)`, `Windows 8.1 Metro`
-   - **XP & Server 2003 Era**: `Windows XP Luna Blue`, `Windows XP Olive Green`, `Windows XP Metallic Silver`, `Windows XP Royale (Media Center)`, `Windows XP Zune / Noir`, `Windows Server 2003 (Brushed Silver)`
+   - **XP & Server 2003 Era**: `Windows XP Luna Blue`, `Olive Green`, `Metallic Silver`, `Royale (Media Center)`, `Zune / Noir`, `Windows Server 2003 (Brushed Silver)`
    - **Classic 3D Era**: `Windows 2000 Professional`, `Windows Me (Millennium)`, `Windows 98`, `Windows 95`
-2. **Independent Taskbar Customization | 独立任务栏样式与缩放控制**
-   - Switch live between **Icons Only**, **Compact Labels**, and **Classic Wide Labels**, with `Auto / 100% / 120% (2K Default) / 125% / 150% (4K)` scaling and multi-monitor sync.
-   - One-click **Restore Native Desktop** safely exits classic components and restores native Windows 10/11 taskbar & wallpaper.
-3. **10-Language Auto-Detection & Fallback | 10 国语言自动适配与英语回退**
-   - Automatically detects Windows display language (`简体中文`, `繁體中文`, `English`, `日本語`, `한국어`, `Deutsch`, `Français`, `Español`, `Русский`, `Português`) and syncs UI + all 3 plugins; any plugin lacking a local translation automatically defaults cleanly to **English**.
-4. **Cross-PC Zero-Setup Deployment & Safe Boot Policy | 跨电脑一键环境初始化（默认不开机自启）**
-   - Built-in direct Microsoft CDN runtime installer (`.NET 9` / `.NET 10`, no Microsoft Store or `winget` required) and automatic current-OS build `dwmcore.dll` / `uDWM.dll` PDB symbol matcher.
-   - All boot auto-start options remain **OFF by default** unless explicitly enabled by the user.
+2. **Independent Taskbar Style & DPI Scaling**
+   - Live switch between **Icons Only**, **Compact Labels**, and **Classic Wide Labels** with `Auto / 100% / 120% (2K Default) / 125% / 150% (4K)` scaling, multi-monitor sync, and one-click **Restore Native Desktop**.
+3. **10-Language Auto-Detection & Per-Plugin English Fallback**
+   - Automatically detects Windows display language (`English`, `简体中文`, `繁體中文`, `日本語`, `한국어`, `Deutsch`, `Français`, `Español`, `Русский`, `Português`); any plugin lacking a local language pack automatically defaults cleanly to **English**.
+4. **Automated Upstream Sync & Release Pipeline**
+   - Scheduled GitHub Actions workflow automatically monitors official releases of `RetroBar`, `Open-Shell`, and `DWMBlurGlass`, adapts configurations while preserving custom 1:1 themes & language packs, rebuilds both `.exe` and `.msi` editions, and publishes updated GitHub Releases.
 
 ---
 
-## 🙏 Open-Source Credits & Upstream Projects | 开源组件来源与致谢
+## 🎨 Wallpaper Remake & Copyright Attribution
 
-This project integrates unmodified official upstream open-source tools with curated 1:1 theme configurations in accordance with their respective open-source licenses:
+All classic-style wallpapers bundled in the **Full Edition** are **high-definition 2K / 4K re-rendered and remade tribute graphics** adapted for modern high-DPI displays. Original visual designs, creative concepts, and operating system trademarks/copyrights belong to their respective copyright holders (including **Microsoft Corporation**, **Apple Inc.**, **Canonical Ltd.**, etc.). They are included strictly for non-commercial nostalgic and educational desktop customization. Users who prefer no bundled wallpapers may use the **Lite (No-Wallpaper) Edition**.
 
-本项目遵循各上游项目开源协议集成以下三大核心开源工具，特此向原作者及社区贡献者致谢：
+---
 
-| Component / 组件 | Author / 作者 | License / 协议 | Official Repository / 官方项目地址 |
+## 🙏 Open-Source Credits & Upstream Projects
+
+This project integrates unmodified official upstream open-source tools in accordance with their respective licenses:
+
+| Component | Author | License | Official Repository |
 | :--- | :--- | :--- | :--- |
 | **RetroBar** | `dremin` | MIT License | https://github.com/dremin/RetroBar |
-| **Open-Shell** | `Open-Shell Team` *(fork of Classic Shell by Ivo Beltchev)* | MIT License | https://github.com/Open-Shell/Open-Shell-Menu |
+| **Open-Shell** | `Open-Shell Team` *(fork of Classic Shell)* | MIT License | https://github.com/Open-Shell/Open-Shell-Menu |
 | **DWMBlurGlass** | `Maplespe` | LGPL-3.0 License | https://github.com/Maplespe/DWMBlurGlass |
 
 ---
 
-## 🛠️ Build from Source | 源码构建
-
-No Visual Studio or external SDK installation is required — uses the built-in Windows `.NET Framework 4.x (x64)` compiler:
+## 🛠️ Build from Source (`.exe` + `.msi`)
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\build.ps1
+powershell -ExecutionPolicy Bypass -File .\build.ps1 -BuildMsi
 ```

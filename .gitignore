@@ -1,9 +1,13 @@
-# Compiled single-file executables & intermediate packed payload archive
+# Compiled single-file executables, MSI installers & intermediate packed payload archive
 # (Release binaries are published on GitHub Releases)
 *.exe
 !payload/**/*.exe
+*.msi
+*.wixobj
+*.wixpdb
 RetroPayload.zip
 RetroPayload_NoWp.zip
 *.pdb
 *.bak
+dist/
 UpdatesStaging/

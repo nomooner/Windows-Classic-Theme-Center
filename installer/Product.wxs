@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*"
+           Name="$(var.ProductName)"
+           Language="1033"
+           Codepage="65001"
+           Version="$(var.ProductVersion)"
+           Manufacturer="KKpoler"
+           UpgradeCode="8B43F5A2-7C91-4E38-9D24-6A1E8F3B5C70">
+
+    <Package InstallerVersion="500"
+             Compressed="yes"
+             InstallScope="perMachine"
+             InstallPrivileges="elevated"
+             Platform="x64"
+             Description="Windows Classic Theme Center by KKpoler"
+             Comments="Portable &amp; installable classic Windows theme and Aero Glass center (Win95 to Win8.1)." />
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed."
+                  AllowSameVersionUpgrades="yes" />
+
+    <MediaTemplate EmbedCab="yes" CompressionLevel="low" />
+
+    <Icon Id="AppIcon.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/nomooner/Windows-Classic-Theme-Center" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/nomooner/Windows-Classic-Theme-Center/releases" />
+
+    <Feature Id="ProductFeature" Title="Windows Classic Theme Center" Level="1">
+      <ComponentRef Id="MainExecutableComponent" />
+      <ComponentRef Id="StartMenuShortcutComponent" />
+      <ComponentRef Id="DesktopShortcutComponent" />
+    </Feature>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER" Name="Windows Classic Theme Center" />
+      </Directory>
+      <Directory Id="ProgramMenuFolder" />
+      <Directory Id="DesktopFolder" />
+    </Directory>
+
+    <DirectoryRef Id="INSTALLFOLDER">
+      <Component Id="MainExecutableComponent" Guid="3D7A91E4-52B8-4C19-A6E3-91D4C7F82B10" Win64="yes">
+        <File Id="MainAppExe"
+              Name="WindowsClassicThemeCenter.exe"
+              Source="$(var.ExePath)"
+              KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <DirectoryRef Id="ProgramMenuFolder">
+      <Component Id="StartMenuShortcutComponent" Guid="6F2E84C1-19A7-4B53-8E72-45C9A1D3E608" Win64="yes">
+        <Shortcut Id="StartMenuShortcut"
+                  Name="Windows Classic Theme Center"
+                  Description="Classic Windows Themes (Win95 to Win8.1) &amp; Aero Glass Center"
+                  Target="[INSTALLFOLDER]WindowsClassicThemeCenter.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="AppIcon.ico" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\KKpoler\WindowsClassicThemeCenter"
+                       Name="StartMenuShortcutInstalled"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+
+    <DirectoryRef Id="DesktopFolder">
+      <Component Id="DesktopShortcutComponent" Guid="9A5C17B3-84D2-4F61-B3C8-72E6D9A41F25" Win64="yes">
+        <Shortcut Id="DesktopShortcut"
+                  Name="Windows Classic Theme Center"
+                  Description="Classic Windows Themes (Win95 to Win8.1) &amp; Aero Glass Center"
+                  Target="[INSTALLFOLDER]WindowsClassicThemeCenter.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="AppIcon.ico" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\KKpoler\WindowsClassicThemeCenter"
+                       Name="DesktopShortcutInstalled"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+      </Component>
+    </DirectoryRef>
+  </Product>
+</Wix>
