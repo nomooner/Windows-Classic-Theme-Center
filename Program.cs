@@ -124,7 +124,7 @@ namespace RetroThemeCenter
         static readonly string LiveProgressFile = System.IO.Path.Combine(AppRoot, "live_progress.txt");
         static readonly string StagingUpdatesDir = System.IO.Path.Combine(AppRoot, "UpdatesStaging");
 
-        const string CurrentAppReleaseTag = "1.0.4";
+        const string CurrentAppReleaseTag = "1.0.5";
         const string ProjectGitHubRepo = "nomooner/Windows-Classic-Theme-Center";
         const string ProjectRepoUrl = "https://github.com/nomooner/Windows-Classic-Theme-Center";
         const string ProjectReleasesUrl = "https://github.com/nomooner/Windows-Classic-Theme-Center/releases";
@@ -1440,12 +1440,153 @@ namespace RetroThemeCenter
         {
             string dir = System.IO.Path.GetDirectoryName(dest);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            var req = (HttpWebRequest)WebRequest.Create(url);
-            req.UserAgent = "RetroThemeCenter";
-            req.AllowAutoRedirect = true;
-            req.Timeout = 120000;
-            req.ReadWriteTimeout = 120000;
-            using (var resp = req.GetResponse())
+            try { ServicePointManager.DefaultConnectionLimit = 16; } catch { }
+
+            string label = string.IsNullOrEmpty(progressTitle) ? System.IO.Path.GetFileName(dest) : progressTitle;
+
+            // Try 6-thread HTTP Range parallel chunked download for files >= 2 MB (significantly accelerates slow Microsoft CDN / GitHub downloads)
+            try
+            {
+                long totalLen = -1;
+                bool supportsRanges = false;
+                string finalUrl = url;
+                var headReq = (HttpWebRequest)WebRequest.Create(url);
+                headReq.Method = "HEAD";
+                headReq.UserAgent = "RetroThemeCenter";
+                headReq.AllowAutoRedirect = true;
+                headReq.Timeout = 15000;
+                using (var headResp = (HttpWebResponse)headReq.GetResponse())
+                {
+                    totalLen = headResp.ContentLength;
+                    finalUrl = headResp.ResponseUri != null ? headResp.ResponseUri.AbsoluteUri : url;
+                    string ar = headResp.Headers["Accept-Ranges"] ?? "";
+                    supportsRanges = ar.IndexOf("bytes", StringComparison.OrdinalIgnoreCase) >= 0;
+                }
+
+                if (supportsRanges && totalLen >= 2 * 1024 * 1024)
+                {
+                    int threads = 6;
+                    long chunkSize = (totalLen + threads - 1) / threads;
+                    using (var initFs = new FileStream(dest, FileMode.Create, FileAccess.Write, FileShare.ReadWrite))
+                    {
+                        initFs.SetLength(totalLen);
+                    }
+
+                    long received = 0;
+                    var sw = Stopwatch.StartNew();
+                    var reportLock = new object();
+                    long lastReportMs = -500;
+                    long speedWinStartMs = 0;
+                    long speedWinStartBytes = 0;
+                    double smoothedBps = 0;
+                    Exception workerErr = null;
+                    int activeWorkers = threads;
+                    var allDone = new ManualResetEvent(false);
+
+                    Action<bool> emitProgress = force =>
+                    {
+                        if (string.IsNullOrEmpty(progressTitle) && onProgress == null) return;
+                        long nowMs = sw.ElapsedMilliseconds;
+                        long curRec = Interlocked.Read(ref received);
+                        if (!force && nowMs - lastReportMs < 180) return;
+                        lock (reportLock)
+                        {
+                            nowMs = sw.ElapsedMilliseconds;
+                            curRec = Interlocked.Read(ref received);
+                            if (!force && nowMs - lastReportMs < 180) return;
+                            long winMs = nowMs - speedWinStartMs;
+                            double instBps = winMs >= 120
+                                ? (curRec - speedWinStartBytes) * 1000.0 / winMs
+                                : (nowMs > 0 ? curRec * 1000.0 / nowMs : 0);
+                            if (smoothedBps <= 0) smoothedBps = instBps;
+                            else smoothedBps = smoothedBps * 0.55 + instBps * 0.45;
+                            if (winMs >= 650)
+                            {
+                                speedWinStartMs = nowMs;
+                                speedWinStartBytes = curRec;
+                            }
+                            lastReportMs = nowMs;
+                            double mbRec = curRec / (1024.0 * 1024.0);
+                            double mbTot = totalLen / (1024.0 * 1024.0);
+                            int pct = (int)Math.Min(100, Math.Round(curRec * 100.0 / totalLen));
+                            string spd = FormatDownloadSpeed(smoothedBps);
+                            string msg = string.Format(CultureInfo.InvariantCulture, "{0} · {1:0.00} / {2:0.00} MB ({3}% · {4})", label, mbRec, mbTot, pct, spd);
+                            if (!string.IsNullOrEmpty(progressTitle))
+                                WriteLiveProgress("[PCT:" + pct + "]" + msg);
+                            if (onProgress != null)
+                                onProgress(pct, msg);
+                        }
+                    };
+
+                    for (int i = 0; i < threads; i++)
+                    {
+                        long rangeStart = i * chunkSize;
+                        long rangeEnd = Math.Min(totalLen - 1, rangeStart + chunkSize - 1);
+                        if (rangeStart > rangeEnd)
+                        {
+                            if (Interlocked.Decrement(ref activeWorkers) == 0) allDone.Set();
+                            continue;
+                        }
+                        ThreadPool.QueueUserWorkItem(_ =>
+                        {
+                            try
+                            {
+                                var req = (HttpWebRequest)WebRequest.Create(finalUrl);
+                                req.UserAgent = "RetroThemeCenter";
+                                req.AllowAutoRedirect = true;
+                                req.Timeout = 120000;
+                                req.ReadWriteTimeout = 120000;
+                                req.AddRange(rangeStart, rangeEnd);
+                                using (var resp = (HttpWebResponse)req.GetResponse())
+                                using (var rs = resp.GetResponseStream())
+                                using (var fs = new FileStream(dest, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
+                                {
+                                    if (resp.StatusCode != HttpStatusCode.PartialContent)
+                                        throw new Exception("Server did not return 206 Partial Content");
+                                    fs.Seek(rangeStart, SeekOrigin.Begin);
+                                    byte[] buf = new byte[32768];
+                                    int n;
+                                    while ((n = rs.Read(buf, 0, buf.Length)) > 0)
+                                    {
+                                        if (workerErr != null) break;
+                                        fs.Write(buf, 0, n);
+                                        Interlocked.Add(ref received, n);
+                                        emitProgress(false);
+                                    }
+                                }
+                            }
+                            catch (Exception ex)
+                            {
+                                Interlocked.CompareExchange(ref workerErr, ex, null);
+                            }
+                            finally
+                            {
+                                if (Interlocked.Decrement(ref activeWorkers) == 0)
+                                    allDone.Set();
+                            }
+                        });
+                    }
+
+                    allDone.WaitOne();
+                    allDone.Dispose();
+
+                    if (workerErr == null && Interlocked.Read(ref received) >= totalLen)
+                    {
+                        emitProgress(true);
+                        UnblockFile(dest);
+                        return;
+                    }
+                }
+            }
+            catch { }
+
+            // Single-stream fallback (guaranteed compatible with any server)
+            var sReq = (HttpWebRequest)WebRequest.Create(url);
+            sReq.UserAgent = "RetroThemeCenter";
+            sReq.AllowAutoRedirect = true;
+            sReq.Timeout = 120000;
+            sReq.ReadWriteTimeout = 120000;
+            using (var resp = sReq.GetResponse())
             using (var rs = resp.GetResponseStream())
             using (var fs = File.Create(dest))
             {
@@ -1484,7 +1625,6 @@ namespace RetroThemeCenter
                             lastReportMs = nowMs;
                             double mbRec = received / (1024.0 * 1024.0);
                             string spd = FormatDownloadSpeed(smoothedBps);
-                            string label = string.IsNullOrEmpty(progressTitle) ? System.IO.Path.GetFileName(dest) : progressTitle;
                             int pct;
                             string msg;
                             if (total > 0)
@@ -1508,6 +1648,133 @@ namespace RetroThemeCenter
                 }
             }
             UnblockFile(dest);
+        }
+
+        static void ShowDotNetManualDownloadDialog(Window owner, Action onRecheck, TextBlock mainStatus)
+        {
+            UiText t = T();
+            const string url10 = "https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe";
+            const string url9  = "https://aka.ms/dotnet/9.0/windowsdesktop-runtime-win-x64.exe";
+            const string urlPortal = "https://dotnet.microsoft.com/download/dotnet";
+
+            string dn10 = GetDotNetDesktopVersion(10);
+            string dn9  = GetDotNetDesktopVersion(9);
+            Func<string, string> E = s => SecurityElement.Escape(s ?? "");
+
+            string dlgXaml = @"
+<Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
+        xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'
+        Title='" + E(t.DnDlgTitle) + @"'
+        Width='640' SizeToContent='Height'
+        WindowStartupLocation='CenterOwner'
+        ResizeMode='NoResize'
+        Background='#F8FAFC'
+        UseLayoutRounding='True'>
+    <StackPanel Margin='18,16'>
+        <TextBlock Text='" + E(t.DnDlgTitle) + @"' FontSize='15.5' FontWeight='Bold' Foreground='#0F172A' Margin='0,0,0,6'/>
+        <TextBlock Text='" + E(t.DnDlgIntro) + @"' FontSize='12' Foreground='#475569' TextWrapping='Wrap' Margin='0,0,0,12'/>
+
+        <Border Background='#FFFFFF' BorderBrush='#DCE4EE' BorderThickness='1' CornerRadius='9' Padding='13,10' Margin='0,0,0,9'>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width='*'/>
+                    <ColumnDefinition Width='Auto'/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column='0' Margin='0,0,10,0'>
+                    <StackPanel Orientation='Horizontal'>
+                        <TextBlock Text='.NET 10 Desktop Runtime (x64)' FontSize='13' FontWeight='Bold' Foreground='#0F172A'/>
+                        <TextBlock x:Name='TxtDlgSt10' Text='' FontSize='11.8' FontWeight='SemiBold' Margin='10,0,0,0' VerticalAlignment='Center'/>
+                    </StackPanel>
+                    <TextBlock Text='" + url10 + @"' FontSize='11.2' Foreground='#0F6CBD' Margin='0,3,0,0' TextTrimming='CharacterEllipsis'/>
+                </StackPanel>
+                <StackPanel Grid.Column='1' Orientation='Horizontal' VerticalAlignment='Center'>
+                    <Button x:Name='BtnCopy10' Content='" + E(t.DnDlgCopyUrl) + @"' Height='29' Padding='11,0' Margin='0,0,6,0' Cursor='Hand'/>
+                    <Button x:Name='BtnOpen10' Content='" + E(t.DnDlgOpenBrowser) + @"' Height='29' Padding='11,0' Background='#0F6CBD' Foreground='#FFFFFF' BorderThickness='0' Cursor='Hand'/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Border Background='#FFFFFF' BorderBrush='#DCE4EE' BorderThickness='1' CornerRadius='9' Padding='13,10' Margin='0,0,0,10'>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width='*'/>
+                    <ColumnDefinition Width='Auto'/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column='0' Margin='0,0,10,0'>
+                    <StackPanel Orientation='Horizontal'>
+                        <TextBlock Text='.NET 9 Desktop Runtime (x64)' FontSize='13' FontWeight='Bold' Foreground='#0F172A'/>
+                        <TextBlock x:Name='TxtDlgSt9' Text='' FontSize='11.8' FontWeight='SemiBold' Margin='10,0,0,0' VerticalAlignment='Center'/>
+                    </StackPanel>
+                    <TextBlock Text='" + url9 + @"' FontSize='11.2' Foreground='#0F6CBD' Margin='0,3,0,0' TextTrimming='CharacterEllipsis'/>
+                </StackPanel>
+                <StackPanel Grid.Column='1' Orientation='Horizontal' VerticalAlignment='Center'>
+                    <Button x:Name='BtnCopy9' Content='" + E(t.DnDlgCopyUrl) + @"' Height='29' Padding='11,0' Margin='0,0,6,0' Cursor='Hand'/>
+                    <Button x:Name='BtnOpen9' Content='" + E(t.DnDlgOpenBrowser) + @"' Height='29' Padding='11,0' Background='#0F6CBD' Foreground='#FFFFFF' BorderThickness='0' Cursor='Hand'/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Border Background='#EFF6FF' BorderBrush='#BFDBFE' BorderThickness='1' CornerRadius='7' Padding='10,7' Margin='0,0,0,12'>
+            <TextBlock x:Name='TxtDlgTip' Text='" + E(t.DnDlgAltTip) + @"' FontSize='11.4' Foreground='#1E40AF' TextWrapping='Wrap'/>
+        </Border>
+
+        <Grid>
+            <Button x:Name='BtnOpenPortal' Content='" + E(t.DnDlgOpenPortal) + @"' Height='31' Padding='13,0' HorizontalAlignment='Left' Cursor='Hand'/>
+            <Button x:Name='BtnRecheck' Content='" + E(t.DnDlgRecheck) + @"' Height='31' Padding='15,0' HorizontalAlignment='Right' Background='#0F6CBD' Foreground='#FFFFFF' FontWeight='SemiBold' BorderThickness='0' Cursor='Hand'/>
+        </Grid>
+    </StackPanel>
+</Window>";
+
+            Window dlg;
+            using (var sr = new StringReader(dlgXaml))
+            using (var xr = XmlReader.Create(sr))
+            {
+                dlg = (Window)XamlReader.Load(xr);
+            }
+            dlg.Owner = owner;
+            dlg.FontFamily = new FontFamily(t.FontFamily);
+
+            var bc = new BrushConverter();
+            Func<string, Brush> br = hex => (Brush)bc.ConvertFromString(hex);
+            var txtSt10 = (TextBlock)dlg.FindName("TxtDlgSt10");
+            var txtSt9  = (TextBlock)dlg.FindName("TxtDlgSt9");
+            var txtTip  = (TextBlock)dlg.FindName("TxtDlgTip");
+
+            Action updateDlgStates = () =>
+            {
+                string d10 = GetDotNetDesktopVersion(10);
+                string d9  = GetDotNetDesktopVersion(9);
+                txtSt10.Text = d10 != null ? string.Format(t.EnvReadyVerFmt, d10) : t.VerNotInstalled;
+                txtSt10.Foreground = d10 != null ? br("#15803D") : br("#D97706");
+                txtSt9.Text  = d9  != null ? string.Format(t.EnvReadyVerFmt, d9)  : t.VerNotInstalled;
+                txtSt9.Foreground  = d9  != null ? br("#15803D") : br("#D97706");
+            };
+            updateDlgStates();
+
+            ((Button)dlg.FindName("BtnCopy10")).Click += (s, e) =>
+            {
+                try { Clipboard.SetText(url10); } catch { }
+                string m = string.Format(t.DnDlgCopiedFmt, 10);
+                txtTip.Text = m;
+                if (mainStatus != null) mainStatus.Text = m;
+            };
+            ((Button)dlg.FindName("BtnOpen10")).Click += (s, e) => OpenUrlSafe(url10);
+            ((Button)dlg.FindName("BtnCopy9")).Click += (s, e) =>
+            {
+                try { Clipboard.SetText(url9); } catch { }
+                string m = string.Format(t.DnDlgCopiedFmt, 9);
+                txtTip.Text = m;
+                if (mainStatus != null) mainStatus.Text = m;
+            };
+            ((Button)dlg.FindName("BtnOpen9")).Click += (s, e) => OpenUrlSafe(url9);
+            ((Button)dlg.FindName("BtnOpenPortal")).Click += (s, e) => OpenUrlSafe(urlPortal);
+            ((Button)dlg.FindName("BtnRecheck")).Click += (s, e) =>
+            {
+                updateDlgStates();
+                if (onRecheck != null) onRecheck();
+            };
+
+            dlg.ShowDialog();
         }
 
         static void UpdateRetroBarFromZip(string zipFile)
@@ -2857,7 +3124,7 @@ namespace RetroThemeCenter
                 </Ellipse>
             </Grid>
             <TextBlock Grid.Column='1' Text='" + E(t.AppTitle) + @"' Foreground='#FFFFFF' FontSize='19' FontWeight='Bold' VerticalAlignment='Center' TextTrimming='CharacterEllipsis' Margin='0,0,12,0'/>
-            <Border x:Name='GlassBadge' Grid.Column='2' CornerRadius='14' Padding='11,5' VerticalAlignment='Center' Background='#33FFFFFF' BorderBrush='#66FFFFFF' BorderThickness='1'>
+            <Border x:Name='GlassBadge' Grid.Column='2' CornerRadius='14' Padding='11,5' VerticalAlignment='Center' Background='#33FFFFFF' BorderBrush='#66FFFFFF' BorderThickness='1' Cursor='Hand' ToolTip='" + E(t.GlassBadgeClickTip) + @"'>
                 <StackPanel Orientation='Horizontal'>
                     <Ellipse x:Name='GlassDot' Width='8' Height='8' Fill='#4ADE80' Margin='0,0,7,0' VerticalAlignment='Center'/>
                     <TextBlock x:Name='GlassBadgeText' Text='" + E(t.GlassBadgeChecking) + @"' Foreground='#FFFFFF' FontSize='12' FontWeight='SemiBold'/>
@@ -2932,30 +3199,51 @@ namespace RetroThemeCenter
             <ScrollViewer VerticalScrollBarVisibility='Auto' Padding='0,0,4,0'>
                 <StackPanel Margin='4,12,4,4'>
                     <TextBlock x:Name='TxtWpHeader' Text='' Foreground='#334155' FontSize='13.5' FontWeight='Bold' Margin='2,0,0,8'/>
-                    <Border x:Name='BdWpCard' Background='#FFFFFF' BorderBrush='#DCE4EE' BorderThickness='1' CornerRadius='12' Padding='16' Margin='0,0,0,18'>
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width='236'/>
-                                <ColumnDefinition Width='*'/>
-                            </Grid.ColumnDefinitions>
-                            <Border Grid.Column='0' Width='218' Height='123' CornerRadius='8' Background='#0F172A' BorderBrush='#CBD5E1' BorderThickness='1' ClipToBounds='True' HorizontalAlignment='Left'>
-                                <Image x:Name='ImgPreview' Stretch='UniformToFill'/>
-                            </Border>
-                            <StackPanel Grid.Column='1' VerticalAlignment='Center'>
-                                <TextBlock Text='" + E(t.WpDesc) + @"' TextWrapping='Wrap' FontSize='12' Foreground='#64748B' Margin='0,0,0,10'/>
-                                <ComboBox x:Name='CmbWallpapers' Height='34' FontSize='13' VerticalContentAlignment='Center' Margin='0,0,0,12'>
-                                    <ComboBox.ItemTemplate>
-                                        <DataTemplate>
-                                            <TextBlock Text='{Binding}'/>
-                                        </DataTemplate>
-                                    </ComboBox.ItemTemplate>
-                                </ComboBox>
-                                <StackPanel Orientation='Horizontal'>
-                                    <Button x:Name='BtnApplyWp' Content='" + E(t.BtnApplyWp) + @"' MinWidth='135' Padding='16,0' Margin='0,0,10,0'/>
-                                    <Button x:Name='BtnOpenWpDir' Content='" + E(t.BtnOpenWpDir) + @"' MinWidth='125' Padding='14,0'/>
+                    <Border x:Name='BdWpCard' Background='#FFFFFF' BorderBrush='#DCE4EE' BorderThickness='1' CornerRadius='12' Padding='14' Margin='0,0,0,16'>
+                        <StackPanel>
+                            <Grid Margin='0,0,0,10'>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width='*'/>
+                                    <ColumnDefinition Width='Auto'/>
+                                </Grid.ColumnDefinitions>
+                                <WrapPanel x:Name='WpCatPanel' Grid.Column='0' VerticalAlignment='Center'/>
+                                <StackPanel Grid.Column='1' Orientation='Horizontal' VerticalAlignment='Center'>
+                                    <Button x:Name='BtnRestoreOrigWp' Content='" + E(t.BtnRestoreOrigWp) + @"' Height='28' Padding='10,0' Margin='6,0,6,0' FontSize='11.8'/>
+                                    <Button x:Name='BtnOpenWpDir' Content='" + E(t.BtnOpenWpDir) + @"' Height='28' Padding='10,0' FontSize='11.8'/>
                                 </StackPanel>
-                            </StackPanel>
-                        </Grid>
+                            </Grid>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width='252'/>
+                                    <ColumnDefinition Width='*'/>
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column='0' Margin='0,0,14,0'>
+                                    <Border Width='238' Height='134' CornerRadius='8' Background='#0F172A' BorderBrush='#CBD5E1' BorderThickness='1' ClipToBounds='True' HorizontalAlignment='Left'>
+                                        <Image x:Name='ImgPreview' Stretch='UniformToFill'/>
+                                    </Border>
+                                    <TextBlock x:Name='TxtWpSelectedName' Text='' FontSize='11.8' FontWeight='SemiBold' Foreground='#0F172A' Margin='0,7,0,6' TextTrimming='CharacterEllipsis'/>
+                                    <Grid Margin='0,0,0,7'>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width='*'/>
+                                            <ColumnDefinition Width='8'/>
+                                            <ColumnDefinition Width='*'/>
+                                        </Grid.ColumnDefinitions>
+                                        <Button x:Name='BtnPrevWp' Grid.Column='0' Content='" + E(t.BtnPrevWp) + @"' Height='28' Padding='6,0' FontSize='11.8'/>
+                                        <Button x:Name='BtnNextWp' Grid.Column='2' Content='" + E(t.BtnNextWp) + @"' Height='28' Padding='6,0' FontSize='11.8'/>
+                                    </Grid>
+                                    <Button x:Name='BtnApplyWp' Content='" + E(t.BtnApplyWp) + @"' Height='32' HorizontalAlignment='Stretch'/>
+                                    <TextBlock Text='" + E(t.WpDoubleClickHint) + @"' FontSize='10.8' Foreground='#64748B' Margin='0,6,0,0' TextWrapping='Wrap'/>
+                                </StackPanel>
+
+                                <Border Grid.Column='1' Background='#F8FAFC' BorderBrush='#E2E8F0' BorderThickness='1' CornerRadius='8' Padding='6'>
+                                    <ScrollViewer VerticalScrollBarVisibility='Auto' Height='242'>
+                                        <WrapPanel x:Name='WpThumbPanel'/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Grid>
+                        </StackPanel>
                     </Border>
 
                     <TextBlock x:Name='TxtDwmHeader' Text='" + E(BundleWallpapers ? t.DwmHeaderFull : t.DwmHeaderNoWp) + @"' Foreground='#334155' FontSize='13.5' FontWeight='Bold' Margin='2,0,0,8'/>
@@ -2978,15 +3266,74 @@ namespace RetroThemeCenter
             </ScrollViewer>
         </TabItem>
 
-        <!-- TAB 3: Auto-Start, Localized Language, Online Updater, Cross-PC Environment Deploy -->
+        <!-- TAB 3: Streamlined Environment Ready -> Instant Auto-Start & Language -> Optional Plugin Updates -->
         <TabItem Header='" + E((t.Tab3Header ?? "").Trim()) + @"'>
             <ScrollViewer VerticalScrollBarVisibility='Auto' Padding='0,0,4,0'>
                 <StackPanel Margin='4,8,4,4'>
 
+                    <!-- 1. Cross-Win10/11 Environment Ready & Manual .NET High-Speed Download -->
+                    <TextBlock Text='" + E(t.Sec3Title) + @"' Foreground='#334155' FontSize='13' FontWeight='Bold' Margin='2,0,0,5'/>
+                    <Border Background='#FFFFFF' BorderBrush='#DCE4EE' BorderThickness='1' CornerRadius='10' Padding='14,10' Margin='0,0,0,10'>
+                        <StackPanel>
+                            <UniformGrid Columns='4' Margin='0,0,0,9'>
+                                <Border x:Name='BadgeDn10' Background='#F8FAFC' BorderBrush='#E2E8F0' BorderThickness='1' CornerRadius='8' Padding='10,7' Margin='0,0,6,0' Cursor='Hand' ToolTip='" + E(t.DnBadgeClickTip) + @"'>
+                                    <StackPanel>
+                                        <TextBlock Text='" + E(t.BadgeDn10Title) + @"' FontSize='11' Foreground='#64748B' TextTrimming='CharacterEllipsis'/>
+                                        <TextBlock x:Name='TxtEnvDn10' Text='" + E(t.VerChecking) + @"' FontSize='12.3' FontWeight='Bold' Foreground='#0F172A' Margin='0,2,0,0' TextTrimming='CharacterEllipsis'/>
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name='BadgeDn9' Background='#F8FAFC' BorderBrush='#E2E8F0' BorderThickness='1' CornerRadius='8' Padding='10,7' Margin='3,0,3,0' Cursor='Hand' ToolTip='" + E(t.DnBadgeClickTip) + @"'>
+                                    <StackPanel>
+                                        <TextBlock Text='" + E(t.BadgeDn9Title) + @"' FontSize='11' Foreground='#64748B' TextTrimming='CharacterEllipsis'/>
+                                        <TextBlock x:Name='TxtEnvDn9' Text='" + E(t.VerChecking) + @"' FontSize='12.3' FontWeight='Bold' Foreground='#0F172A' Margin='0,2,0,0' TextTrimming='CharacterEllipsis'/>
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name='BadgeCore' Background='#F8FAFC' BorderBrush='#E2E8F0' BorderThickness='1' CornerRadius='8' Padding='10,7' Margin='3,0,3,0'>
+                                    <StackPanel>
+                                        <TextBlock Text='" + E(t.BadgeCoreTitle) + @"' FontSize='11' Foreground='#64748B' TextTrimming='CharacterEllipsis'/>
+                                        <TextBlock x:Name='TxtEnvCore' Text='" + E(t.VerChecking) + @"' FontSize='12.3' FontWeight='Bold' Foreground='#0F172A' Margin='0,2,0,0' TextTrimming='CharacterEllipsis'/>
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name='BadgeSym' Background='#F8FAFC' BorderBrush='#E2E8F0' BorderThickness='1' CornerRadius='8' Padding='10,7' Margin='6,0,0,0'>
+                                    <StackPanel>
+                                        <TextBlock Text='" + E(t.BadgeSymTitle) + @"' FontSize='11' Foreground='#64748B' TextTrimming='CharacterEllipsis'/>
+                                        <TextBlock x:Name='TxtEnvSym' Text='" + E(t.VerChecking) + @"' FontSize='12.3' FontWeight='Bold' Foreground='#0F172A' Margin='0,2,0,0' TextTrimming='CharacterEllipsis'/>
+                                    </StackPanel>
+                                </Border>
+                            </UniformGrid>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width='*'/>
+                                    <ColumnDefinition Width='Auto'/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock x:Name='TxtOsArchInfo' Grid.Column='0' Text='" + E(t.OsArchDesc) + @"' FontSize='11.2' Foreground='#64748B' VerticalAlignment='Center' TextWrapping='Wrap' Margin='0,0,12,0'/>
+                                <StackPanel Grid.Column='1' Orientation='Horizontal'>
+                                    <Button x:Name='BtnManualDotNet' Content='" + E(t.BtnManualDotNet) + @"' Height='31' Padding='12,0' Margin='0,0,8,0' ToolTip='" + E(t.DnBadgeClickTip) + @"'/>
+                                    <Button x:Name='BtnAutoFixEnv' Content='" + E(t.BtnAutoFixEnv) + @"' Height='31' Padding='15,0'/>
+                                </StackPanel>
+                            </Grid>
+
+                            <Border x:Name='PanelTab3Progress' Visibility='Collapsed' Background='#F0F7FF' BorderBrush='#BFDBFE' BorderThickness='1' CornerRadius='8' Padding='11,8' Margin='0,9,0,0'>
+                                <StackPanel>
+                                    <Grid Margin='0,0,0,5'>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width='*'/>
+                                            <ColumnDefinition Width='Auto'/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name='TxtTab3ProgTitle' Text='' FontSize='11.8' FontWeight='SemiBold' Foreground='#0F172A' TextTrimming='CharacterEllipsis' Margin='0,0,10,0'/>
+                                        <TextBlock x:Name='TxtTab3ProgPct' Grid.Column='1' Text='' FontSize='11.8' FontWeight='Bold' Foreground='#0F6CBD'/>
+                                    </Grid>
+                                    <ProgressBar x:Name='PbTab3Progress' Height='7' Minimum='0' Maximum='100' Value='0' Foreground='#0F6CBD' Background='#DCE8F7' BorderThickness='0'/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 2. Instant Auto-Start & Unified Language (Apply Immediately on Click/Change) -->
                     <TextBlock Text='" + E(t.Sec1Title) + @"' Foreground='#334155' FontSize='13' FontWeight='Bold' Margin='2,0,0,5'/>
                     <Border Background='#FFFFFF' BorderBrush='#DCE4EE' BorderThickness='1' CornerRadius='10' Padding='14,10' Margin='0,0,0,10'>
                         <StackPanel Grid.IsSharedSizeScope='True'>
-                            <!-- Auto-start line -->
                             <Grid Margin='0,0,0,8'>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width='Auto' MinWidth='96' SharedSizeGroup='Sec1Lbl'/>
@@ -2995,37 +3342,31 @@ namespace RetroThemeCenter
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text='" + E(t.LblAutoStart) + @"' VerticalAlignment='Center' FontSize='12.3' FontWeight='Bold' Foreground='#1E293B' Margin='0,0,10,0'/>
                                 <StackPanel Grid.Column='1' Orientation='Horizontal' VerticalAlignment='Center'>
-                                    <CheckBox x:Name='ChkAutoRb' Content='" + E(t.ChkAutoRb) + @"' FontSize='12.2' FontWeight='SemiBold' Margin='0,0,15,0' VerticalContentAlignment='Center'/>
-                                    <CheckBox x:Name='ChkAutoOs' Content='" + E(t.ChkAutoOs) + @"' FontSize='12.2' FontWeight='SemiBold' Margin='0,0,15,0' VerticalContentAlignment='Center'/>
-                                    <CheckBox x:Name='ChkAutoDwm' Content='" + E(t.ChkAutoDwm) + @"' FontSize='12.2' FontWeight='SemiBold' VerticalContentAlignment='Center'/>
+                                    <CheckBox x:Name='ChkAutoRb' Content='" + E(t.ChkAutoRb) + @"' FontSize='12.2' FontWeight='SemiBold' Margin='0,0,16,0' VerticalContentAlignment='Center' Cursor='Hand'/>
+                                    <CheckBox x:Name='ChkAutoOs' Content='" + E(t.ChkAutoOs) + @"' FontSize='12.2' FontWeight='SemiBold' Margin='0,0,16,0' VerticalContentAlignment='Center' Cursor='Hand'/>
+                                    <CheckBox x:Name='ChkAutoDwm' Content='" + E(t.ChkAutoDwm) + @"' FontSize='12.2' FontWeight='SemiBold' VerticalContentAlignment='Center' Cursor='Hand'/>
                                 </StackPanel>
-                                <StackPanel Grid.Column='2' Orientation='Horizontal'>
-                                    <Button x:Name='BtnSaveAuto' Content='" + E(t.BtnSaveAuto) + @"' Height='29' Padding='13,0' Margin='0,0,6,0'/>
-                                    <Button x:Name='BtnAutoOffAll' Content='" + E(t.BtnAutoOffAll) + @"' Height='29' Padding='11,0'/>
-                                </StackPanel>
+                                <Button x:Name='BtnAutoOffAll' Grid.Column='2' Content='" + E(t.BtnAutoOffAll) + @"' Height='28' Padding='12,0'/>
                             </Grid>
 
                             <Separator Background='#E2E8F0' Margin='0,0,0,8'/>
 
-                            <!-- Unified UI & 3-Plugin Localization line -->
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width='Auto' MinWidth='96' SharedSizeGroup='Sec1Lbl'/>
-                                    <ColumnDefinition Width='220'/>
+                                    <ColumnDefinition Width='225'/>
                                     <ColumnDefinition Width='*'/>
-                                    <ColumnDefinition Width='Auto'/>
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text='" + E(t.LblLocalLang) + @"' VerticalAlignment='Center' FontSize='12.3' FontWeight='Bold' Foreground='#1E293B' Margin='0,0,10,0'/>
                                 <ComboBox x:Name='CmbPluginLang' Grid.Column='1' Height='29' VerticalContentAlignment='Center' FontSize='12.2'/>
-                                <TextBlock x:Name='TxtLangState' Grid.Column='2' Text='" + E(t.VerChecking) + @"' VerticalAlignment='Center' FontSize='12' Foreground='#0F5132' Margin='12,0,10,0' TextTrimming='CharacterEllipsis'/>
-                                <Button x:Name='BtnApplyLang' Grid.Column='3' Content='" + E(t.BtnApplyLocalLang) + @"' Height='29' Padding='14,0'/>
+                                <TextBlock x:Name='TxtLangState' Grid.Column='2' Text='" + E(t.VerChecking) + @"' VerticalAlignment='Center' FontSize='12' Foreground='#0F5132' Margin='12,0,0,0' TextTrimming='CharacterEllipsis'/>
                             </Grid>
                         </StackPanel>
                     </Border>
 
-                    <!-- 2. Plugin Versions & Selective Online Updater -->
+                    <!-- 3. Plugin Versions & Optional Online Updater -->
                     <TextBlock Text='" + E(t.Sec2Title) + @"' Foreground='#334155' FontSize='13' FontWeight='Bold' Margin='2,0,0,5'/>
-                    <Border Background='#FFFFFF' BorderBrush='#DCE4EE' BorderThickness='1' CornerRadius='10' Padding='14,10' Margin='0,0,0,10'>
+                    <Border Background='#FFFFFF' BorderBrush='#DCE4EE' BorderThickness='1' CornerRadius='10' Padding='14,10'>
                         <StackPanel>
                             <Border Background='#F0FDF4' BorderBrush='#BBF7D0' BorderThickness='1' CornerRadius='7' Padding='10,6' Margin='0,0,0,8'>
                                 <TextBlock Text='" + E(t.BundledOfflineBanner) + @"' FontSize='11.4' Foreground='#166534' FontWeight='SemiBold' TextWrapping='Wrap'/>
@@ -3084,66 +3425,8 @@ namespace RetroThemeCenter
                             </Grid>
 
                             <StackPanel Orientation='Horizontal'>
-                                <Button x:Name='BtnCheckUpdates' Content='" + E(t.BtnCheckUpdates) + @"' Height='31' Padding='14,0' Margin='0,0,10,0'/>
-                                <Button x:Name='BtnRunUpdates' Content='" + E(t.BtnRunUpdates) + @"' Height='31' Padding='15,0'/>
-                            </StackPanel>
-
-                            <Border x:Name='PanelTab3Progress' Visibility='Collapsed' Background='#F0F7FF' BorderBrush='#BFDBFE' BorderThickness='1' CornerRadius='8' Padding='11,8' Margin='0,9,0,0'>
-                                <StackPanel>
-                                    <Grid Margin='0,0,0,5'>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width='*'/>
-                                            <ColumnDefinition Width='Auto'/>
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock x:Name='TxtTab3ProgTitle' Text='' FontSize='11.8' FontWeight='SemiBold' Foreground='#0F172A' TextTrimming='CharacterEllipsis' Margin='0,0,10,0'/>
-                                        <TextBlock x:Name='TxtTab3ProgPct' Grid.Column='1' Text='' FontSize='11.8' FontWeight='Bold' Foreground='#0F6CBD'/>
-                                    </Grid>
-                                    <ProgressBar x:Name='PbTab3Progress' Height='7' Minimum='0' Maximum='100' Value='0' Foreground='#0F6CBD' Background='#DCE8F7' BorderThickness='0'/>
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- 3. Cross-Win10/11 Environment Detection & One-Click Deployment -->
-                    <TextBlock Text='" + E(t.Sec3Title) + @"' Foreground='#334155' FontSize='13' FontWeight='Bold' Margin='2,0,0,5'/>
-                    <Border Background='#FFFFFF' BorderBrush='#DCE4EE' BorderThickness='1' CornerRadius='10' Padding='14,11'>
-                        <StackPanel>
-                            <UniformGrid Columns='4' Margin='0,0,0,9'>
-                                <Border x:Name='BadgeDn10' Background='#F8FAFC' BorderBrush='#E2E8F0' BorderThickness='1' CornerRadius='8' Padding='10,7' Margin='0,0,6,0'>
-                                    <StackPanel>
-                                        <TextBlock Text='" + E(t.BadgeDn10Title) + @"' FontSize='11' Foreground='#64748B' TextTrimming='CharacterEllipsis'/>
-                                        <TextBlock x:Name='TxtEnvDn10' Text='" + E(t.VerChecking) + @"' FontSize='12.3' FontWeight='Bold' Foreground='#0F172A' Margin='0,2,0,0' TextTrimming='CharacterEllipsis'/>
-                                    </StackPanel>
-                                </Border>
-                                <Border x:Name='BadgeDn9' Background='#F8FAFC' BorderBrush='#E2E8F0' BorderThickness='1' CornerRadius='8' Padding='10,7' Margin='3,0,3,0'>
-                                    <StackPanel>
-                                        <TextBlock Text='" + E(t.BadgeDn9Title) + @"' FontSize='11' Foreground='#64748B' TextTrimming='CharacterEllipsis'/>
-                                        <TextBlock x:Name='TxtEnvDn9' Text='" + E(t.VerChecking) + @"' FontSize='12.3' FontWeight='Bold' Foreground='#0F172A' Margin='0,2,0,0' TextTrimming='CharacterEllipsis'/>
-                                    </StackPanel>
-                                </Border>
-                                <Border x:Name='BadgeCore' Background='#F8FAFC' BorderBrush='#E2E8F0' BorderThickness='1' CornerRadius='8' Padding='10,7' Margin='3,0,3,0'>
-                                    <StackPanel>
-                                        <TextBlock Text='" + E(t.BadgeCoreTitle) + @"' FontSize='11' Foreground='#64748B' TextTrimming='CharacterEllipsis'/>
-                                        <TextBlock x:Name='TxtEnvCore' Text='" + E(t.VerChecking) + @"' FontSize='12.3' FontWeight='Bold' Foreground='#0F172A' Margin='0,2,0,0' TextTrimming='CharacterEllipsis'/>
-                                    </StackPanel>
-                                </Border>
-                                <Border x:Name='BadgeSym' Background='#F8FAFC' BorderBrush='#E2E8F0' BorderThickness='1' CornerRadius='8' Padding='10,7' Margin='6,0,0,0'>
-                                    <StackPanel>
-                                        <TextBlock Text='" + E(t.BadgeSymTitle) + @"' FontSize='11' Foreground='#64748B' TextTrimming='CharacterEllipsis'/>
-                                        <TextBlock x:Name='TxtEnvSym' Text='" + E(t.VerChecking) + @"' FontSize='12.3' FontWeight='Bold' Foreground='#0F172A' Margin='0,2,0,0' TextTrimming='CharacterEllipsis'/>
-                                    </StackPanel>
-                                </Border>
-                            </UniformGrid>
-
-                            <CheckBox x:Name='ChkSysOpt' IsChecked='True' FontSize='12' Foreground='#334155' FontWeight='SemiBold' VerticalContentAlignment='Center'
-                                      Content='" + E(t.ChkSysOpt) + @"'/>
-                            <TextBlock x:Name='TxtOsArchInfo' Text='" + E(t.OsArchDesc) + @"'
-                                       FontSize='11' Foreground='#64748B' Margin='20,3,4,9' TextWrapping='Wrap'/>
-
-                            <StackPanel Orientation='Horizontal' HorizontalAlignment='Right'>
-                                <Button x:Name='BtnSyncSym' Content='" + E(t.BtnSyncSym) + @"' Height='32' Padding='12,0' Margin='0,0,8,0' ToolTip='" + E(t.BtnSyncSymTip) + @"'/>
-                                <Button x:Name='BtnDeployLocal' Content='" + E(t.BtnDeployLocal) + @"' Height='32' Padding='13,0' Margin='0,0,8,0'/>
-                                <Button x:Name='BtnDeployLatest' Content='" + E(t.BtnDeployLatest) + @"' Height='32' Padding='14,0'/>
+                                <Button x:Name='BtnCheckUpdates' Content='" + E(t.BtnCheckUpdates) + @"' Height='30' Padding='14,0' Margin='0,0,10,0'/>
+                                <Button x:Name='BtnRunUpdates' Content='" + E(t.BtnRunUpdates) + @"' Height='30' Padding='15,0'/>
                             </StackPanel>
                         </StackPanel>
                     </Border>
@@ -3178,9 +3461,22 @@ namespace RetroThemeCenter
                             <StackPanel Orientation='Horizontal'>
                                 <Button x:Name='BtnOpenProjRepo' Content='" + E(t.BtnOpenProjRepo) + @"' Height='31' Padding='13,0' Margin='0,0,8,0' ToolTip='" + E(ProjectRepoUrl) + @"'/>
                                 <Button x:Name='BtnOpenProjReleases' Content='" + E(t.BtnOpenProjReleases) + @"' Height='31' Padding='13,0' Margin='0,0,8,0' ToolTip='" + E(ProjectReleasesUrl) + @"'/>
-                                <Button x:Name='BtnCheckSelfUpdate' Content='" + E(t.BtnCheckSelfUpdate) + @"' Height='31' Padding='14,0' Margin='0,0,8,0'/>
-                                <Button x:Name='BtnRunSelfUpdate' Content='" + E(t.BtnRunSelfUpdate) + @"' Height='31' Padding='15,0' IsEnabled='False'/>
+                                <Button x:Name='BtnSmartSelfUpdate' Content='" + E(t.BtnCheckSelfUpdate) + @"' Height='31' Padding='16,0'/>
                             </StackPanel>
+
+                            <Border x:Name='PanelTab4Progress' Visibility='Collapsed' Background='#F0F7FF' BorderBrush='#BFDBFE' BorderThickness='1' CornerRadius='8' Padding='11,8' Margin='0,9,0,0'>
+                                <StackPanel>
+                                    <Grid Margin='0,0,0,5'>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width='*'/>
+                                            <ColumnDefinition Width='Auto'/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name='TxtTab4ProgTitle' Text='' FontSize='11.8' FontWeight='SemiBold' Foreground='#0F172A' TextTrimming='CharacterEllipsis' Margin='0,0,10,0'/>
+                                        <TextBlock x:Name='TxtTab4ProgPct' Grid.Column='1' Text='' FontSize='11.8' FontWeight='Bold' Foreground='#0F6CBD'/>
+                                    </Grid>
+                                    <ProgressBar x:Name='PbTab4Progress' Height='7' Minimum='0' Maximum='100' Value='0' Foreground='#0F6CBD' Background='#DCE8F7' BorderThickness='0'/>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                     </Border>
 
@@ -3287,6 +3583,7 @@ namespace RetroThemeCenter
                 mainTabs.SelectedIndex = selectedTabIndex;
 
             var txtStatus       = (TextBlock)rootGrid.FindName("TxtStatus");
+            var glassBadge      = (Border)rootGrid.FindName("GlassBadge");
             var glassDot        = (Ellipse)rootGrid.FindName("GlassDot");
             var glassBadgeText  = (TextBlock)rootGrid.FindName("GlassBadgeText");
             var txtGlassState   = (TextBlock)rootGrid.FindName("TxtGlassState");
@@ -3299,20 +3596,23 @@ namespace RetroThemeCenter
             var btnWin11Top     = (Button)rootGrid.FindName("BtnWin11Top");
             var themesGrid      = (System.Windows.Controls.Primitives.UniformGrid)rootGrid.FindName("ThemesGrid");
 
-            var cmbWallpapers   = (ComboBox)rootGrid.FindName("CmbWallpapers");
-            var imgPreview      = (Image)rootGrid.FindName("ImgPreview");
-            var btnApplyWp      = (Button)rootGrid.FindName("BtnApplyWp");
-            var btnOpenWpDir    = (Button)rootGrid.FindName("BtnOpenWpDir");
+            var wpCatPanel        = (WrapPanel)rootGrid.FindName("WpCatPanel");
+            var wpThumbPanel      = (WrapPanel)rootGrid.FindName("WpThumbPanel");
+            var txtWpSelectedName = (TextBlock)rootGrid.FindName("TxtWpSelectedName");
+            var imgPreview        = (Image)rootGrid.FindName("ImgPreview");
+            var btnPrevWp         = (Button)rootGrid.FindName("BtnPrevWp");
+            var btnNextWp         = (Button)rootGrid.FindName("BtnNextWp");
+            var btnApplyWp        = (Button)rootGrid.FindName("BtnApplyWp");
+            var btnRestoreOrigWp  = (Button)rootGrid.FindName("BtnRestoreOrigWp");
+            var btnOpenWpDir      = (Button)rootGrid.FindName("BtnOpenWpDir");
 
             var chkAutoRb       = (CheckBox)rootGrid.FindName("ChkAutoRb");
             var chkAutoOs       = (CheckBox)rootGrid.FindName("ChkAutoOs");
             var chkAutoDwm      = (CheckBox)rootGrid.FindName("ChkAutoDwm");
-            var btnSaveAuto     = (Button)rootGrid.FindName("BtnSaveAuto");
             var btnAutoOffAll   = (Button)rootGrid.FindName("BtnAutoOffAll");
 
             var cmbPluginLang   = (ComboBox)rootGrid.FindName("CmbPluginLang");
             var txtLangState    = (TextBlock)rootGrid.FindName("TxtLangState");
-            var btnApplyLang    = (Button)rootGrid.FindName("BtnApplyLang");
 
             var chkUpdRb        = (CheckBox)rootGrid.FindName("ChkUpdRb");
             var chkUpdOs        = (CheckBox)rootGrid.FindName("ChkUpdOs");
@@ -3373,39 +3673,39 @@ namespace RetroThemeCenter
             var txtEnvDn9       = (TextBlock)rootGrid.FindName("TxtEnvDn9");
             var txtEnvCore      = (TextBlock)rootGrid.FindName("TxtEnvCore");
             var txtEnvSym       = (TextBlock)rootGrid.FindName("TxtEnvSym");
-            var chkSysOpt       = (CheckBox)rootGrid.FindName("ChkSysOpt");
-            var btnSyncSym      = (Button)rootGrid.FindName("BtnSyncSym");
-            var btnDeployLocal  = (Button)rootGrid.FindName("BtnDeployLocal");
-            var btnDeployLatest = (Button)rootGrid.FindName("BtnDeployLatest");
+            var btnManualDotNet = (Button)rootGrid.FindName("BtnManualDotNet");
+            var btnAutoFixEnv   = (Button)rootGrid.FindName("BtnAutoFixEnv");
 
             // Assign button styles programmatically from Window.Resources
-            btnWin11Top.Style     = styleSecondary;
-            btnApplyWp.Style      = styleAction;
-            btnOpenWpDir.Style    = styleSecondary;
-            btnToggleGlass.Style  = styleAction;
-            btnOpenDwmGui.Style   = styleSecondary;
-            btnSaveAuto.Style     = styleAction;
-            btnAutoOffAll.Style   = styleSecondary;
-            btnApplyLang.Style    = styleAction;
-            btnCheckUpdates.Style = styleSecondary;
-            btnRunUpdates.Style   = styleAction;
-            btnSyncSym.Style      = styleSecondary;
-            btnDeployLocal.Style  = styleSecondary;
-            btnDeployLatest.Style = styleAction;
+            btnWin11Top.Style      = styleSecondary;
+            btnPrevWp.Style        = styleSecondary;
+            btnNextWp.Style        = styleSecondary;
+            btnApplyWp.Style       = styleAction;
+            btnRestoreOrigWp.Style = styleSecondary;
+            btnOpenWpDir.Style     = styleSecondary;
+            btnToggleGlass.Style   = styleAction;
+            btnOpenDwmGui.Style    = styleSecondary;
+            btnAutoOffAll.Style    = styleSecondary;
+            btnCheckUpdates.Style  = styleSecondary;
+            btnRunUpdates.Style    = styleAction;
+            btnManualDotNet.Style  = styleSecondary;
+            btnAutoFixEnv.Style    = styleAction;
 
             var txtSelfUpdateState  = (TextBlock)rootGrid.FindName("TxtSelfUpdateState");
             var btnOpenProjRepo     = (Button)rootGrid.FindName("BtnOpenProjRepo");
             var btnOpenProjReleases = (Button)rootGrid.FindName("BtnOpenProjReleases");
-            var btnCheckSelfUpdate  = (Button)rootGrid.FindName("BtnCheckSelfUpdate");
-            var btnRunSelfUpdate    = (Button)rootGrid.FindName("BtnRunSelfUpdate");
+            var btnSmartSelfUpdate  = (Button)rootGrid.FindName("BtnSmartSelfUpdate");
+            var panelTab4Prog       = (Border)rootGrid.FindName("PanelTab4Progress");
+            var txtTab4Prog         = (TextBlock)rootGrid.FindName("TxtTab4ProgTitle");
+            var txtTab4ProgPct      = (TextBlock)rootGrid.FindName("TxtTab4ProgPct");
+            var pbTab4Prog          = (ProgressBar)rootGrid.FindName("PbTab4Progress");
             var btnVisitRb          = (Button)rootGrid.FindName("BtnVisitRb");
             var btnVisitOs          = (Button)rootGrid.FindName("BtnVisitOs");
             var btnVisitDwm         = (Button)rootGrid.FindName("BtnVisitDwm");
 
             btnOpenProjRepo.Style     = styleSecondary;
             btnOpenProjReleases.Style = styleSecondary;
-            btnCheckSelfUpdate.Style  = styleSecondary;
-            btnRunSelfUpdate.Style    = styleAction;
+            btnSmartSelfUpdate.Style  = styleSecondary;
             btnVisitRb.Style          = styleSecondary;
             btnVisitOs.Style          = styleSecondary;
             btnVisitDwm.Style         = styleSecondary;
@@ -3507,7 +3807,10 @@ namespace RetroThemeCenter
 
             suppressLiveTaskbarReload = false;
 
-            // Populate 15 Classic Theme Cards
+            // Populate 15 Classic Theme Cards with active-theme highlight & green badge
+            var themeCardBtns = new Dictionary<string, Button>(StringComparer.OrdinalIgnoreCase);
+            var themeActiveBadges = new Dictionary<string, Border>(StringComparer.OrdinalIgnoreCase);
+
             for (int i = 0; i < presetList.Count; i++)
             {
                 var p = presetList[i];
@@ -3523,6 +3826,7 @@ namespace RetroThemeCenter
                 var g = new Grid();
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(42) });
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
                 var iconEl = BuildOsIcon(p.IconKind);
                 Grid.SetColumn(iconEl, 0);
@@ -3548,9 +3852,48 @@ namespace RetroThemeCenter
                 Grid.SetColumn(sp, 1);
                 g.Children.Add(sp);
 
+                var activeBadge = new Border
+                {
+                    Background = br("#DCFCE7"),
+                    BorderBrush = br("#86EFAC"),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(9),
+                    Padding = new Thickness(7, 2, 7, 2),
+                    Margin = new Thickness(6, 0, 0, 0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Visibility = Visibility.Collapsed,
+                    Child = new TextBlock
+                    {
+                        Text = t.BadgeActiveTheme,
+                        FontSize = 10.5,
+                        FontWeight = FontWeights.Bold,
+                        Foreground = br("#15803D")
+                    }
+                };
+                Grid.SetColumn(activeBadge, 2);
+                g.Children.Add(activeBadge);
+
                 btn.Content = g;
                 themesGrid.Children.Add(btn);
+                themeCardBtns[p.Key] = btn;
+                themeActiveBadges[p.Key] = activeBadge;
             }
+
+            Action<string> updateActiveThemeCard = activeKey =>
+            {
+                foreach (var kv in themeCardBtns)
+                {
+                    bool isAct = !string.IsNullOrEmpty(activeKey) && string.Equals(kv.Key, activeKey, StringComparison.OrdinalIgnoreCase);
+                    kv.Value.Background = isAct ? br("#EFF6FF") : br("#FFFFFF");
+                    kv.Value.BorderBrush = isAct ? br("#2563EB") : br("#DCE4EE");
+                    kv.Value.BorderThickness = isAct ? new Thickness(1.6) : new Thickness(1);
+                    Border bdg;
+                    if (themeActiveBadges.TryGetValue(kv.Key, out bdg))
+                        bdg.Visibility = isAct ? Visibility.Visible : Visibility.Collapsed;
+                }
+            };
+            if (Process.GetProcessesByName("RetroBar").Length > 0)
+                updateActiveThemeCard(GetSavedLastPresetKey());
 
             // Restore Native Windows 10/11 Desktop
             btnWin11Top.Click += (s, e) =>
@@ -3567,6 +3910,7 @@ namespace RetroThemeCenter
                 }
                 foreach (var p in Process.GetProcessesByName("StartMenu")) { try { p.Kill(); } catch { } }
                 EnsureNativeWindowsTaskbarVisible();
+                updateActiveThemeCard(null);
                 string ts = DateTime.Now.ToString("HH:mm:ss");
                 if (BundleWallpapers)
                 {
@@ -3651,8 +3995,9 @@ namespace RetroThemeCenter
                 setEnvBadge(badgeSym,  txtEnvSym,  symOk,        symOk        ? t.EnvSymReady  : t.EnvSymPending);
             };
 
-            // Wallpapers Tab
-            var wpMap = new Dictionary<string, string>();
+            // Wallpapers Tab — Category Filter Pills + Visual Thumbnail Gallery + Restore Original Wallpaper
+            var wpItems = new List<Tuple<string, string, string>>();
+            var wpCats = new List<string> { "ALL" };
             if (Directory.Exists(WallpapersDir))
             {
                 var exts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".jpg", ".jpeg", ".png", ".bmp" };
@@ -3669,8 +4014,8 @@ namespace RetroThemeCenter
                     else if (baseName.Equals("Linux_CLI_Ubuntu_Aubergine_2K", StringComparison.OrdinalIgnoreCase))
                         friendly = t.WpCliUbuntu;
                     string label = parent + " / " + friendly;
-                    wpMap[label] = f;
-                    cmbWallpapers.Items.Add(label);
+                    wpItems.Add(Tuple.Create(parent, label, f));
+                    if (!wpCats.Contains(parent)) wpCats.Add(parent);
                 }
             }
 
@@ -3684,52 +4029,164 @@ namespace RetroThemeCenter
             }
             else if (txtWpHeader != null)
             {
-                txtWpHeader.Text = string.Format(t.WpHeaderFmt, cmbWallpapers.Items.Count);
+                txtWpHeader.Text = string.Format(t.WpHeaderFmt, wpItems.Count);
             }
 
-            Action updatePreview = () =>
+            var filteredWp = new List<Tuple<string, string, string>>();
+            int selectedWpIdx = -1;
+            var thumbBorders = new List<Border>();
+            var catButtons = new Dictionary<string, Button>(StringComparer.OrdinalIgnoreCase);
+
+            Action<int> selectWpIndex = null;
+            selectWpIndex = idx =>
             {
-                if (cmbWallpapers.SelectedItem == null) return;
-                string path;
-                if (wpMap.TryGetValue(cmbWallpapers.SelectedItem.ToString(), out path) && File.Exists(path))
+                if (filteredWp.Count == 0) return;
+                if (idx < 0) idx = filteredWp.Count - 1;
+                if (idx >= filteredWp.Count) idx = 0;
+                selectedWpIdx = idx;
+
+                var item = filteredWp[idx];
+                txtWpSelectedName.Text = item.Item2;
+                txtWpSelectedName.ToolTip = item.Item2;
+                try
                 {
+                    if (File.Exists(item.Item3))
+                    {
+                        var bi = new BitmapImage();
+                        bi.BeginInit();
+                        bi.CacheOption = BitmapCacheOption.OnLoad;
+                        bi.DecodePixelWidth = 380;
+                        bi.UriSource = new Uri(item.Item3);
+                        bi.EndInit();
+                        imgPreview.Source = bi;
+                    }
+                }
+                catch { }
+
+                for (int i = 0; i < thumbBorders.Count; i++)
+                {
+                    bool sel = (i == idx);
+                    thumbBorders[i].BorderBrush = sel ? br("#0F6CBD") : br("#CBD5E1");
+                    thumbBorders[i].BorderThickness = sel ? new Thickness(2.2) : new Thickness(1);
+                    thumbBorders[i].Background = sel ? br("#EFF6FF") : br("#FFFFFF");
+                }
+            };
+
+            Action<string> rebuildWpGallery = cat =>
+            {
+                foreach (var kv in catButtons)
+                {
+                    bool active = string.Equals(kv.Key, cat, StringComparison.OrdinalIgnoreCase);
+                    kv.Value.Background = active ? br("#0F6CBD") : br("#F1F5F9");
+                    kv.Value.Foreground = active ? br("#FFFFFF") : br("#334155");
+                }
+
+                filteredWp.Clear();
+                foreach (var it in wpItems)
+                {
+                    if (cat == "ALL" || string.Equals(it.Item1, cat, StringComparison.OrdinalIgnoreCase))
+                        filteredWp.Add(it);
+                }
+
+                wpThumbPanel.Children.Clear();
+                thumbBorders.Clear();
+                for (int i = 0; i < filteredWp.Count; i++)
+                {
+                    int localIdx = i;
+                    var it = filteredWp[i];
+                    var img = new Image { Width = 104, Height = 59, Stretch = Stretch.UniformToFill };
                     try
                     {
                         var bi = new BitmapImage();
                         bi.BeginInit();
                         bi.CacheOption = BitmapCacheOption.OnLoad;
-                        bi.DecodePixelWidth = 360;
-                        bi.UriSource = new Uri(path);
+                        bi.DecodePixelWidth = 150;
+                        bi.UriSource = new Uri(it.Item3);
                         bi.EndInit();
-                        imgPreview.Source = bi;
+                        img.Source = bi;
                     }
                     catch { }
+
+                    var bdr = new Border
+                    {
+                        CornerRadius = new CornerRadius(6),
+                        BorderBrush = br("#CBD5E1"),
+                        BorderThickness = new Thickness(1),
+                        Background = br("#FFFFFF"),
+                        Padding = new Thickness(2),
+                        Margin = new Thickness(4),
+                        Cursor = System.Windows.Input.Cursors.Hand,
+                        ToolTip = it.Item2 + "\n" + t.WpDoubleClickHint,
+                        Child = new Border
+                        {
+                            CornerRadius = new CornerRadius(4),
+                            ClipToBounds = true,
+                            Child = img
+                        }
+                    };
+                    bdr.MouseLeftButtonDown += (ms, me) =>
+                    {
+                        selectWpIndex(localIdx);
+                        if (me.ClickCount >= 2)
+                        {
+                            BackupOriginalNativeWallpaperIfNeeded();
+                            SetWallpaper(it.Item3);
+                            txtStatus.Text = string.Format(t.StatusAppliedWpFmt, it.Item2, DateTime.Now.ToString("HH:mm:ss"));
+                        }
+                    };
+                    thumbBorders.Add(bdr);
+                    wpThumbPanel.Children.Add(bdr);
                 }
+
+                int initIdx = 0;
+                for (int i = 0; i < filteredWp.Count; i++)
+                {
+                    if (filteredWp[i].Item2.IndexOf("Vista Aurora 2K", StringComparison.OrdinalIgnoreCase) >= 0)
+                    { initIdx = i; break; }
+                }
+                if (filteredWp.Count > 0) selectWpIndex(initIdx);
             };
 
-            cmbWallpapers.SelectionChanged += (s, e) => updatePreview();
-            if (cmbWallpapers.Items.Count > 0)
+            if (BundleWallpapers && wpCatPanel != null)
             {
-                int idx = 0;
-                for (int i = 0; i < cmbWallpapers.Items.Count; i++)
+                foreach (var c in wpCats)
                 {
-                    if (cmbWallpapers.Items[i].ToString().IndexOf("Vista Aurora 2K", StringComparison.OrdinalIgnoreCase) >= 0)
-                    { idx = i; break; }
+                    string catKey = c;
+                    string label = c == "ALL" ? t.WpCatAll : c.Replace('_', '/');
+                    var cb = new Button
+                    {
+                        Content = label,
+                        Height = 26,
+                        Padding = new Thickness(9, 0, 9, 0),
+                        Margin = new Thickness(0, 2, 5, 2),
+                        FontSize = 11.4,
+                        FontWeight = FontWeights.SemiBold,
+                        BorderThickness = new Thickness(0),
+                        Cursor = System.Windows.Input.Cursors.Hand
+                    };
+                    cb.Click += (cs, ce) => rebuildWpGallery(catKey);
+                    catButtons[catKey] = cb;
+                    wpCatPanel.Children.Add(cb);
                 }
-                cmbWallpapers.SelectedIndex = idx;
-                updatePreview();
+                rebuildWpGallery("ALL");
             }
+
+            btnPrevWp.Click += (s, e) => selectWpIndex(selectedWpIdx - 1);
+            btnNextWp.Click += (s, e) => selectWpIndex(selectedWpIdx + 1);
 
             btnApplyWp.Click += (s, e) =>
             {
-                if (cmbWallpapers.SelectedItem == null) return;
-                string sel = cmbWallpapers.SelectedItem.ToString();
-                string path;
-                if (wpMap.TryGetValue(sel, out path))
-                {
-                    SetWallpaper(path);
-                    txtStatus.Text = string.Format(t.StatusAppliedWpFmt, sel, DateTime.Now.ToString("HH:mm:ss"));
-                }
+                if (selectedWpIdx < 0 || selectedWpIdx >= filteredWp.Count) return;
+                var item = filteredWp[selectedWpIdx];
+                BackupOriginalNativeWallpaperIfNeeded();
+                SetWallpaper(item.Item3);
+                txtStatus.Text = string.Format(t.StatusAppliedWpFmt, item.Item2, DateTime.Now.ToString("HH:mm:ss"));
+            };
+
+            btnRestoreOrigWp.Click += (s, e) =>
+            {
+                RestoreNativeSystemWallpaper();
+                txtStatus.Text = string.Format(t.StatusRestoredWpOnlyFmt, DateTime.Now.ToString("HH:mm:ss"));
             };
 
             btnOpenWpDir.Click += (s, e) =>
@@ -3740,9 +4197,8 @@ namespace RetroThemeCenter
 
             Action<bool> setDeployButtonsEnabled = enabled =>
             {
-                btnSyncSym.IsEnabled = enabled;
-                btnDeployLocal.IsEnabled = enabled;
-                btnDeployLatest.IsEnabled = enabled;
+                btnAutoFixEnv.IsEnabled = enabled;
+                btnManualDotNet.IsEnabled = enabled;
                 btnToggleGlass.IsEnabled = enabled;
             };
 
@@ -3787,8 +4243,16 @@ namespace RetroThemeCenter
                                         return;
                                     }
                                     txtStatus.Text = ApplyPreset(cfg, sc, st, mm, true);
+                                    updateActiveThemeCard(cfg.Key);
                                     refreshAllStates();
+                                    if (!HasDotNetDesktopRuntime(10))
+                                        ShowDotNetManualDownloadDialog(window, refreshAllStates, txtStatus);
                                 }, updateTab3Progress);
+                            return;
+                        }
+                        else
+                        {
+                            ShowDotNetManualDownloadDialog(window, refreshAllStates, txtStatus);
                             return;
                         }
                     }
@@ -3806,6 +4270,7 @@ namespace RetroThemeCenter
                                 themesGrid.IsEnabled = true;
                                 setDeployButtonsEnabled(true);
                                 txtStatus.Text = ApplyPreset(cfg, sc, st, mm, true);
+                                updateActiveThemeCard(cfg.Key);
                                 refreshAllStates();
                             }, updateTab3Progress);
                         return;
@@ -3814,12 +4279,14 @@ namespace RetroThemeCenter
                     txtStatus.Text = string.Format(t.StatusSwitchingToFmt, cfg.DisplayName);
                     window.Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.Background);
                     txtStatus.Text = ApplyPreset(cfg, sc, st, mm, true);
+                    updateActiveThemeCard(cfg.Key);
                 };
             }
 
-            // Direct DWM Glass Toggle
-            btnToggleGlass.Click += (s, e) =>
+            // Direct DWM Glass Toggle (shared by Tab 2 button AND clickable top-right Header pill!)
+            Action toggleDwmGlass = () =>
             {
+                if (!btnToggleGlass.IsEnabled) return;
                 bool isOn = IsDwmGlassRunning();
                 string arg = isOn ? "--dwm-off" : "--dwm-on";
                 string initMsg = isOn
@@ -3829,6 +4296,7 @@ namespace RetroThemeCenter
                 setDeployButtonsEnabled(false);
                 RunSelfElevatedAsync(window, txtStatus, refreshAllStates, initMsg, arg, ok =>
                 {
+                    hideTab3Progress();
                     Thread.Sleep(250);
                     setDeployButtonsEnabled(true);
                     refreshAllStates();
@@ -3836,8 +4304,11 @@ namespace RetroThemeCenter
                     txtStatus.Text = ok
                         ? string.Format(IsDwmGlassRunning() ? t.StatusDwmToggledOnFmt : t.StatusDwmToggledOffFmt, ts)
                         : t.StatusAdminCancelled;
-                });
+                }, updateTab3Progress);
             };
+            btnToggleGlass.Click += (s, e) => toggleDwmGlass();
+            if (glassBadge != null)
+                glassBadge.MouseLeftButtonUp += (s, e) => toggleDwmGlass();
 
             btnOpenDwmGui.Click += (s, e) =>
             {
@@ -3849,7 +4320,11 @@ namespace RetroThemeCenter
                         t.DlgNeedDn9Title,
                         MessageBoxButton.YesNo,
                         MessageBoxImage.Information);
-                    if (r != MessageBoxResult.Yes) return;
+                    if (r != MessageBoxResult.Yes)
+                    {
+                        ShowDotNetManualDownloadDialog(window, refreshAllStates, txtStatus);
+                        return;
+                    }
 
                     setDeployButtonsEnabled(false);
                     RunSelfElevatedAsync(window, txtStatus, refreshAllStates,
@@ -3857,6 +4332,7 @@ namespace RetroThemeCenter
                         "--install-dotnet9",
                         ok =>
                         {
+                            hideTab3Progress();
                             setDeployButtonsEnabled(true);
                             refreshAllStates();
                             if (ok && HasDotNetDesktopRuntime(9))
@@ -3867,15 +4343,16 @@ namespace RetroThemeCenter
                             else
                             {
                                 txtStatus.Text = t.StatusDn9Failed;
+                                ShowDotNetManualDownloadDialog(window, refreshAllStates, txtStatus);
                             }
-                        });
+                        }, updateTab3Progress);
                     return;
                 }
                 Process.Start(new ProcessStartInfo { FileName = DwmGuiExe, WorkingDirectory = DwmDir, UseShellExecute = true });
                 txtStatus.Text = t.StatusOpenedDwmGui;
             };
 
-            // Auto-start Save & Disable All
+            // Instant Auto-Start Save (takes effect immediately on checkbox click!) & Disable All
             Action<bool, bool, bool> saveAutoStart = (rb, os, dwm) =>
             {
                 bool curDwm = IsDwmAutoStart();
@@ -3904,10 +4381,9 @@ namespace RetroThemeCenter
                 }
             };
 
-            btnSaveAuto.Click += (s, e) =>
-            {
-                saveAutoStart(chkAutoRb.IsChecked == true, chkAutoOs.IsChecked == true, chkAutoDwm.IsChecked == true);
-            };
+            chkAutoRb.Click  += (s, e) => saveAutoStart(chkAutoRb.IsChecked == true, chkAutoOs.IsChecked == true, chkAutoDwm.IsChecked == true);
+            chkAutoOs.Click  += (s, e) => saveAutoStart(chkAutoRb.IsChecked == true, chkAutoOs.IsChecked == true, chkAutoDwm.IsChecked == true);
+            chkAutoDwm.Click += (s, e) => saveAutoStart(chkAutoRb.IsChecked == true, chkAutoOs.IsChecked == true, chkAutoDwm.IsChecked == true);
 
             btnAutoOffAll.Click += (s, e) =>
             {
@@ -3917,9 +4393,10 @@ namespace RetroThemeCenter
                 saveAutoStart(false, false, false);
             };
 
-            // Unified App & 3-Plugin Localization Button ("应用本地化语言" with English fallback)
-            btnApplyLang.Click += (s, e) =>
+            // Instant Unified UI & 3-Plugin Localization (applies immediately on dropdown change!)
+            cmbPluginLang.SelectionChanged += (s, e) =>
             {
+                if (suppressLiveTaskbarReload) return;
                 var item = cmbPluginLang.SelectedItem as ComboBoxItem;
                 string selectedPref = (item != null && item.Tag != null) ? item.Tag.ToString() : "Auto";
 
@@ -4154,39 +4631,21 @@ namespace RetroThemeCenter
 
             btnRunUpdates.Click += (s, e) => runSelectedUpdates();
 
-            // Environment Deployment & Current-OS Symbol Sync Buttons
-            btnSyncSym.Click += (s, e) =>
-            {
-                setDeployButtonsEnabled(false);
-                RunSelfElevatedAsync(window, txtStatus, refreshAllStates,
-                    t.StatusSyncingSymbols,
-                    "--sync-symbols",
-                    ok =>
-                    {
-                        hideTab3Progress();
-                        setDeployButtonsEnabled(true);
-                        refreshAllStates();
-                        if (!ok)
-                            txtStatus.Text = t.StatusSyncCancelled;
-                        else
-                            txtStatus.Text = AreCurrentOsDwmSymbolsReady()
-                                ? string.Format(t.StatusSyncDoneFmt, DateTime.Now.ToString("HH:mm:ss"))
-                                : t.StatusSyncFailed;
-                    }, updateTab3Progress);
-            };
+            // Streamlined Tab 3 Card 1: One-Click Environment Fix & Manual .NET Download Dialog
+            btnManualDotNet.Click += (s, e) => ShowDotNetManualDownloadDialog(window, refreshAllStates, txtStatus);
+            if (badgeDn10 != null) badgeDn10.MouseLeftButtonUp += (s, e) => ShowDotNetManualDownloadDialog(window, refreshAllStates, txtStatus);
+            if (badgeDn9  != null) badgeDn9.MouseLeftButtonUp  += (s, e) => ShowDotNetManualDownloadDialog(window, refreshAllStates, txtStatus);
 
-            btnDeployLocal.Click += (s, e) =>
+            btnAutoFixEnv.Click += (s, e) =>
             {
-                string optFlag = chkSysOpt.IsChecked == true ? "1" : "0";
-                if (chkSysOpt.IsChecked == true)
-                    ApplyCrossPcSystemVisualOptimizations(true);
+                ApplyCrossPcSystemVisualOptimizations(true);
                 bool dummyElev;
                 ApplyUnifiedPluginLanguageUser(GetSavedLangPref(), out dummyElev);
 
                 setDeployButtonsEnabled(false);
                 RunSelfElevatedAsync(window, txtStatus, refreshAllStates,
                     t.StatusDeployLocalInit,
-                    "--bootstrap-env standard " + optFlag,
+                    "--bootstrap-env standard 1",
                     ok =>
                     {
                         hideTab3Progress();
@@ -4195,51 +4654,12 @@ namespace RetroThemeCenter
                         txtStatus.Text = ok
                             ? string.Format(t.StatusBootstrapDoneFmt, DateTime.Now.ToString("HH:mm:ss"))
                             : t.StatusBootstrapCancelled;
+                        if (ok && (!HasDotNetDesktopRuntime(10) || !HasDotNetDesktopRuntime(9)))
+                            ShowDotNetManualDownloadDialog(window, refreshAllStates, txtStatus);
                     }, updateTab3Progress);
             };
 
-            btnDeployLatest.Click += (s, e) =>
-            {
-                var r = MessageBox.Show(
-                    t.DlgDeployLatestBody,
-                    t.DlgDeployLatestTitle,
-                    MessageBoxButton.YesNo,
-                    MessageBoxImage.Question);
-                if (r != MessageBoxResult.Yes) return;
-
-                string optFlag = chkSysOpt.IsChecked == true ? "1" : "0";
-                if (chkSysOpt.IsChecked == true)
-                    ApplyCrossPcSystemVisualOptimizations(true);
-                bool dummyElev;
-                ApplyUnifiedPluginLanguageUser(GetSavedLangPref(), out dummyElev);
-
-                setDeployButtonsEnabled(false);
-                RunSelfElevatedAsync(window, txtStatus, refreshAllStates,
-                    t.StatusDeployStep1,
-                    "--bootstrap-env upgrade " + optFlag,
-                    ok =>
-                    {
-                        setDeployButtonsEnabled(true);
-                        refreshAllStates();
-                        if (!ok)
-                        {
-                            hideTab3Progress();
-                            txtStatus.Text = t.StatusDeployCancelled;
-                            return;
-                        }
-                        txtStatus.Text = t.StatusDeployStep2;
-                        updateTab3Progress(-1, t.StatusDeployStep2);
-                        checkOnlineAsync(() =>
-                        {
-                            chkUpdRb.IsChecked = true;
-                            chkUpdOs.IsChecked = true;
-                            chkUpdDwm.IsChecked = true;
-                            runSelectedUpdates();
-                        });
-                    }, updateTab3Progress);
-            };
-
-            // Tab 4: About Links & App Self-Auto-Updater
+            // Tab 4: About Links & Single Smart Self-Auto-Updater (Check -> Morph into 1-Click Upgrade + Live ProgressBar)
             btnOpenProjRepo.Click += (s, e) => OpenUrlSafe(ProjectRepoUrl);
             btnOpenProjReleases.Click += (s, e) => OpenUrlSafe(ProjectReleasesUrl);
             btnVisitRb.Click += (s, e) => OpenUrlSafe(RetroBarRepoUrl);
@@ -4247,55 +4667,81 @@ namespace RetroThemeCenter
             btnVisitDwm.Click += (s, e) => OpenUrlSafe(DwmBlurGlassRepoUrl);
 
             OnlineReleaseInfo latestSelfRel = null;
+            bool selfUpdateAvailable = false;
 
-            btnCheckSelfUpdate.Click += (s, e) =>
+            Action<int, string> updateTab4Progress = (pct, msg) =>
             {
-                btnCheckSelfUpdate.IsEnabled = false;
-                btnRunSelfUpdate.IsEnabled = false;
-                txtSelfUpdateState.Text = t.AboutSelfChecking;
-                txtSelfUpdateState.Foreground = br("#334155");
-                txtStatus.Text = t.AboutSelfChecking;
-
-                ThreadPool.QueueUserWorkItem(_ =>
+                if (panelTab4Prog == null) return;
+                panelTab4Prog.Visibility = Visibility.Visible;
+                if (txtTab4Prog != null) txtTab4Prog.Text = msg ?? "";
+                if (pbTab4Prog != null)
                 {
-                    var rel = FetchLatestSelfRelease();
-                    window.Dispatcher.BeginInvoke(new Action(() =>
+                    if (pct >= 0 && pct <= 100)
                     {
-                        btnCheckSelfUpdate.IsEnabled = true;
-                        latestSelfRel = rel;
-
-                        if (!string.IsNullOrEmpty(rel.Error) || string.IsNullOrEmpty(rel.Tag))
-                        {
-                            string err = string.IsNullOrEmpty(rel.Error) ? t.VerNoReleaseInfo : rel.Error;
-                            txtSelfUpdateState.Text = string.Format(t.AboutSelfCheckErrFmt, err);
-                            txtSelfUpdateState.Foreground = br("#DC2626");
-                            txtStatus.Text = txtSelfUpdateState.Text;
-                            return;
-                        }
-
-                        string cleanTag = rel.Tag.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? rel.Tag : ("v" + rel.Tag);
-                        int cmp = CompareVersions(CurrentAppReleaseTag, rel.Tag);
-                        if (cmp < 0)
-                        {
-                            txtSelfUpdateState.Text = string.Format(t.AboutSelfNewVerFmt, cleanTag);
-                            txtSelfUpdateState.Foreground = br("#D97706");
-                            txtStatus.Text = txtSelfUpdateState.Text;
-                            btnRunSelfUpdate.IsEnabled = true;
-                        }
-                        else
-                        {
-                            txtSelfUpdateState.Text = string.Format(t.AboutSelfUpToDateFmt, cleanTag);
-                            txtSelfUpdateState.Foreground = br("#15803D");
-                            txtStatus.Text = txtSelfUpdateState.Text;
-                            btnRunSelfUpdate.IsEnabled = false;
-                        }
-                    }));
-                });
+                        pbTab4Prog.IsIndeterminate = false;
+                        pbTab4Prog.Value = pct;
+                        if (txtTab4ProgPct != null) txtTab4ProgPct.Text = pct + "%";
+                    }
+                    else
+                    {
+                        pbTab4Prog.IsIndeterminate = true;
+                        if (txtTab4ProgPct != null) txtTab4ProgPct.Text = "...";
+                    }
+                }
             };
 
-            btnRunSelfUpdate.Click += (s, e) =>
+            btnSmartSelfUpdate.Click += (s, e) =>
             {
-                if (latestSelfRel == null || string.IsNullOrEmpty(latestSelfRel.Tag)) return;
+                if (!selfUpdateAvailable || latestSelfRel == null || string.IsNullOrEmpty(latestSelfRel.Tag))
+                {
+                    btnSmartSelfUpdate.IsEnabled = false;
+                    txtSelfUpdateState.Text = t.AboutSelfChecking;
+                    txtSelfUpdateState.Foreground = br("#334155");
+                    txtStatus.Text = t.AboutSelfChecking;
+
+                    ThreadPool.QueueUserWorkItem(_ =>
+                    {
+                        var rel = FetchLatestSelfRelease();
+                        window.Dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            btnSmartSelfUpdate.IsEnabled = true;
+                            latestSelfRel = rel;
+
+                            if (!string.IsNullOrEmpty(rel.Error) || string.IsNullOrEmpty(rel.Tag))
+                            {
+                                string err = string.IsNullOrEmpty(rel.Error) ? t.VerNoReleaseInfo : rel.Error;
+                                txtSelfUpdateState.Text = string.Format(t.AboutSelfCheckErrFmt, err);
+                                txtSelfUpdateState.Foreground = br("#DC2626");
+                                txtStatus.Text = txtSelfUpdateState.Text;
+                                selfUpdateAvailable = false;
+                                return;
+                            }
+
+                            string cleanTag = rel.Tag.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? rel.Tag : ("v" + rel.Tag);
+                            int cmp = CompareVersions(CurrentAppReleaseTag, rel.Tag);
+                            if (cmp < 0)
+                            {
+                                txtSelfUpdateState.Text = string.Format(t.AboutSelfNewVerFmt, cleanTag);
+                                txtSelfUpdateState.Foreground = br("#D97706");
+                                txtStatus.Text = txtSelfUpdateState.Text;
+                                selfUpdateAvailable = true;
+                                btnSmartSelfUpdate.Content = string.Format(t.BtnUpgradeToFmt, cleanTag);
+                                btnSmartSelfUpdate.Style = styleAction;
+                            }
+                            else
+                            {
+                                txtSelfUpdateState.Text = string.Format(t.AboutSelfUpToDateFmt, cleanTag);
+                                txtSelfUpdateState.Foreground = br("#15803D");
+                                txtStatus.Text = txtSelfUpdateState.Text;
+                                selfUpdateAvailable = false;
+                                btnSmartSelfUpdate.Content = t.BtnCheckSelfUpdate;
+                                btnSmartSelfUpdate.Style = styleSecondary;
+                            }
+                        }));
+                    });
+                    return;
+                }
+
                 if (string.IsNullOrEmpty(latestSelfRel.DownloadUrl))
                 {
                     OpenUrlSafe(ProjectReleasesUrl);
@@ -4309,41 +4755,16 @@ namespace RetroThemeCenter
                     return;
                 }
 
-                string cleanTag = latestSelfRel.Tag.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? latestSelfRel.Tag : ("v" + latestSelfRel.Tag);
-                string dlTitle = string.Format(t.AboutSelfDownloadingFmt, cleanTag);
+                string cleanTagDl = latestSelfRel.Tag.StartsWith("v", StringComparison.OrdinalIgnoreCase) ? latestSelfRel.Tag : ("v" + latestSelfRel.Tag);
+                string dlTitle = string.Format(t.AboutSelfDownloadingFmt, cleanTagDl);
                 Directory.CreateDirectory(StagingUpdatesDir);
                 string newExePath = System.IO.Path.Combine(StagingUpdatesDir, "SelfUpdate_New.exe");
 
-                btnCheckSelfUpdate.IsEnabled = false;
-                btnRunSelfUpdate.IsEnabled = false;
+                btnSmartSelfUpdate.IsEnabled = false;
                 txtSelfUpdateState.Text = dlTitle;
                 txtSelfUpdateState.Foreground = br("#0F6CBD");
-                WriteLiveProgress(dlTitle);
                 txtStatus.Text = dlTitle;
-
-                var dlTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-                string lastProg = dlTitle;
-                dlTimer.Tick += (ts, te) =>
-                {
-                    try
-                    {
-                        if (File.Exists(LiveProgressFile))
-                        {
-                            string raw = File.ReadAllText(LiveProgressFile, Encoding.UTF8).Trim();
-                            if (!string.IsNullOrEmpty(raw) && raw != lastProg)
-                            {
-                                lastProg = raw;
-                                int dummyPct;
-                                string cleanCur;
-                                ParseLiveProgress(raw, out dummyPct, out cleanCur);
-                                txtStatus.Text = cleanCur;
-                                txtSelfUpdateState.Text = cleanCur;
-                            }
-                        }
-                    }
-                    catch { }
-                };
-                dlTimer.Start();
+                updateTab4Progress(0, dlTitle);
 
                 ThreadPool.QueueUserWorkItem(_ =>
                 {
@@ -4351,7 +4772,15 @@ namespace RetroThemeCenter
                     try
                     {
                         if (File.Exists(newExePath)) File.Delete(newExePath);
-                        DownloadFileWithTls(latestSelfRel.DownloadUrl, newExePath, dlTitle);
+                        DownloadFileWithTls(latestSelfRel.DownloadUrl, newExePath, dlTitle, (pct, msg) =>
+                        {
+                            window.Dispatcher.BeginInvoke(new Action(() =>
+                            {
+                                txtStatus.Text = msg;
+                                txtSelfUpdateState.Text = msg;
+                                updateTab4Progress(pct, msg);
+                            }));
+                        });
 
                         var fi = new FileInfo(newExePath);
                         if (!fi.Exists || fi.Length < 1024 * 1024)
@@ -4373,11 +4802,10 @@ namespace RetroThemeCenter
 
                     window.Dispatcher.BeginInvoke(new Action(() =>
                     {
-                        dlTimer.Stop();
                         if (!string.IsNullOrEmpty(dlErr))
                         {
-                            btnCheckSelfUpdate.IsEnabled = true;
-                            btnRunSelfUpdate.IsEnabled = true;
+                            if (panelTab4Prog != null) panelTab4Prog.Visibility = Visibility.Collapsed;
+                            btnSmartSelfUpdate.IsEnabled = true;
                             txtSelfUpdateState.Text = string.Format(t.AboutSelfCheckErrFmt, dlErr);
                             txtSelfUpdateState.Foreground = br("#DC2626");
                             txtStatus.Text = txtSelfUpdateState.Text;
@@ -4386,6 +4814,7 @@ namespace RetroThemeCenter
 
                         txtSelfUpdateState.Text = t.AboutSelfApplying;
                         txtStatus.Text = t.AboutSelfApplying;
+                        updateTab4Progress(-1, t.AboutSelfApplying);
                         window.Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.Background);
 
                         bool needsAdminReplace = false;

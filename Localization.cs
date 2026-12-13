@@ -226,6 +226,26 @@ namespace RetroThemeCenter
         public string BtnVisitRepo;
         public string AboutLicenseNote;
         public string AboutWallpaperNote;
+        public string GlassBadgeClickTip;
+        public string BadgeActiveTheme;
+        public string BtnRestoreOrigWp;
+        public string StatusRestoredWpOnlyFmt;
+        public string WpCatAll;
+        public string BtnPrevWp;
+        public string BtnNextWp;
+        public string WpDoubleClickHint;
+        public string BtnAutoFixEnv;
+        public string BtnManualDotNet;
+        public string DnBadgeClickTip;
+        public string DnDlgTitle;
+        public string DnDlgIntro;
+        public string DnDlgCopyUrl;
+        public string DnDlgOpenBrowser;
+        public string DnDlgCopiedFmt;
+        public string DnDlgOpenPortal;
+        public string DnDlgAltTip;
+        public string DnDlgRecheck;
+        public string BtnUpgradeToFmt;
     }
 
     public static class L10n
@@ -723,7 +743,27 @@ namespace RetroThemeCenter
                 AboutDwmDesc = "提供 Windows 10 / 11 全局 DWM 窗口标题栏 Aero 毛玻璃渲染、反射纹理及内核符号自动匹配。",
                 BtnVisitRepo = "访问项目地址",
                 AboutLicenseNote = "开源致谢声明：本项目遵循各上游组件开源许可证（MIT / LGPL-3.0）集成官方原版组件与精细调校配置，在此向三位核心开源作者致谢。您可随时访问上述官方仓库或在「环境部署」页独立更新任意组件。",
-                AboutWallpaperNote = "壁纸版权说明：完整版所附带的经典风格壁纸均为面向现代 2K / 4K 高分屏重绘渲染的高清图像，其原始视觉设计及对应操作系统商标版权均归各操作系统版权方（Microsoft、Apple、Canonical 等）所有，仅供非商业桌面怀旧交流使用。"
+                AboutWallpaperNote = "壁纸版权说明：完整版所附带的经典风格壁纸均为面向现代 2K / 4K 高分屏重绘渲染的高清图像，其原始视觉设计及对应操作系统商标版权均归各操作系统版权方（Microsoft、Apple、Canonical 等）所有，仅供非商业桌面怀旧交流使用。",
+                GlassBadgeClickTip = "点击快速开启或关闭窗口毛玻璃效果",
+                BadgeActiveTheme = "当前使用",
+                BtnRestoreOrigWp = "恢复原系统壁纸",
+                StatusRestoredWpOnlyFmt = "已恢复您原来的系统壁纸（{0}），当前任务栏与菜单保持不变。",
+                WpCatAll = "全部",
+                BtnPrevWp = "◀ 上一张",
+                BtnNextWp = "下一张 ▶",
+                WpDoubleClickHint = "单击缩略图预览，双击直接设为桌面壁纸",
+                BtnAutoFixEnv = "一键补齐 / 修复环境",
+                BtnManualDotNet = "手动下载 .NET",
+                DnBadgeClickTip = "点击查看官方直链与手动高速下载方式",
+                DnDlgTitle = "手动高速下载 .NET 桌面运行时",
+                DnDlgIntro = "软件内置 6 线程加速下载；若您所在地区直连微软较慢，可复制下方官方直链使用迅雷、IDM、浏览器或代理工具下载安装，完成后点「重新检测」即可立即生效：",
+                DnDlgCopyUrl = "复制直链",
+                DnDlgOpenBrowser = "浏览器下载",
+                DnDlgCopiedFmt = "已复制 .NET {0} 官方直链到剪贴板，可粘贴到迅雷 / IDM / 浏览器高速下载。",
+                DnDlgOpenPortal = "打开微软 .NET 官方总下载页",
+                DnDlgAltTip = "提示：也可在终端执行 winget install Microsoft.DotNet.DesktopRuntime.10 或通过常用软件管家搜索 .NET Desktop Runtime 安装。",
+                DnDlgRecheck = "重新检测状态",
+                BtnUpgradeToFmt = "一键升级至 {0}"
             };
 
             // ==================== 2. zh-TW (繁體中文) ====================
@@ -946,7 +986,27 @@ namespace RetroThemeCenter
                 AboutDwmDesc = "提供 Windows 10 / 11 全域 DWM 視窗標題列 Aero 毛玻璃渲染、反射紋理及核心符號自動匹配。",
                 BtnVisitRepo = "造訪專案位址",
                 AboutLicenseNote = "開源致謝聲明：本專案遵循各上游元件開源授權條款（MIT / LGPL-3.0）整合官方原版程式與調校設定，特此向三位開源作者致謝。您可隨時造訪上述官方儲存庫或在「環境部署」頁獨立更新任意外掛。",
-                AboutWallpaperNote = "桌布版權說明：完整版所附帶的經典風格桌布均為針對現代 2K / 4K 高解析度螢幕重繪渲染的高清圖像，其原始視覺設計及對應作業系統商標版權均歸各作業系統版權方（Microsoft、Apple、Canonical 等）所有，僅供非商業懷舊學習交流使用。"
+                AboutWallpaperNote = "桌布版權說明：完整版所附帶的經典風格桌布均為針對現代 2K / 4K 高解析度螢幕重繪渲染的高清圖像，其原始視覺設計及對應作業系統商標版權均歸各作業系統版權方（Microsoft、Apple、Canonical 等）所有，僅供非商業懷舊學習交流使用。",
+                GlassBadgeClickTip = "點擊快速開啟或關閉視窗毛玻璃效果",
+                BadgeActiveTheme = "目前使用",
+                BtnRestoreOrigWp = "恢復原系統桌布",
+                StatusRestoredWpOnlyFmt = "已恢復您原來的系統桌布（{0}），目前工作列與功能表保持不變。",
+                WpCatAll = "全部",
+                BtnPrevWp = "◀ 上一張",
+                BtnNextWp = "下一張 ▶",
+                WpDoubleClickHint = "單擊縮圖預覽，雙擊直接設為桌面桌布",
+                BtnAutoFixEnv = "一鍵補齊 / 修復環境",
+                BtnManualDotNet = "手動下載 .NET",
+                DnBadgeClickTip = "點擊檢視官方直鏈與手動高速下載方式",
+                DnDlgTitle = "手動高速下載 .NET 桌面執行階段",
+                DnDlgIntro = "軟體內建 6 執行緒加速下載；若您所在地區直連微軟較慢，可複製下方官方直鏈透過瀏覽器、IDM 或其他下載工具手動安裝，完成後點擊「重新偵測」即可：",
+                DnDlgCopyUrl = "複製直鏈",
+                DnDlgOpenBrowser = "瀏覽器下載",
+                DnDlgCopiedFmt = "已複製 .NET {0} 官方直鏈至剪貼簿。",
+                DnDlgOpenPortal = "開啟微軟 .NET 官方下載總頁",
+                DnDlgAltTip = "提示：亦可於終端機執行 winget install Microsoft.DotNet.DesktopRuntime.10 安裝。",
+                DnDlgRecheck = "重新偵測狀態",
+                BtnUpgradeToFmt = "一鍵升級至 {0}"
             };
 
             // ==================== 3. en-US (English - Default / Fallback) ====================
@@ -1169,7 +1229,27 @@ namespace RetroThemeCenter
                 AboutDwmDesc = "Global Windows 10 / 11 DWM titlebar Aero Glass blur, reflection texture & automatic symbol matcher.",
                 BtnVisitRepo = "View on GitHub",
                 AboutLicenseNote = "Open-Source Notice: This project integrates unmodified upstream binaries with curated 1:1 theme configurations in compliance with their MIT and LGPL-3.0 licenses. Special thanks to all upstream authors.",
-                AboutWallpaperNote = "Wallpaper Copyright Notice: All classic-style wallpapers in the Full Edition are high-definition 2K / 4K re-rendered and remade images adapted for modern displays; original visual designs and OS trademarks belong to their respective copyright holders (Microsoft, Apple, Canonical, etc.) for non-commercial tribute use only."
+                AboutWallpaperNote = "Wallpaper Copyright Notice: All classic-style wallpapers in the Full Edition are high-definition 2K / 4K re-rendered and remade images adapted for modern displays; original visual designs and OS trademarks belong to their respective copyright holders (Microsoft, Apple, Canonical, etc.) for non-commercial tribute use only.",
+                GlassBadgeClickTip = "Click to toggle Aero Glass window titlebars on/off",
+                BadgeActiveTheme = "Active",
+                BtnRestoreOrigWp = "Restore Original Wallpaper",
+                StatusRestoredWpOnlyFmt = "Restored your original system wallpaper ({0}); classic taskbar & menu kept active.",
+                WpCatAll = "All",
+                BtnPrevWp = "◀ Prev",
+                BtnNextWp = "Next ▶",
+                WpDoubleClickHint = "Click thumbnail to preview, double-click to set wallpaper immediately",
+                BtnAutoFixEnv = "One-Click Setup / Repair Env",
+                BtnManualDotNet = "Manual .NET Download",
+                DnBadgeClickTip = "Click to view direct official URLs for manual high-speed download",
+                DnDlgTitle = "Manual .NET Desktop Runtime Download",
+                DnDlgIntro = "Built-in downloader uses 6-thread parallel chunks. If Microsoft CDN is slow in your region, copy a direct URL below to download via your browser, IDM, or proxy and install manually:",
+                DnDlgCopyUrl = "Copy URL",
+                DnDlgOpenBrowser = "Open in Browser",
+                DnDlgCopiedFmt = "Copied .NET {0} direct download URL to clipboard.",
+                DnDlgOpenPortal = "Open Microsoft .NET Download Portal",
+                DnDlgAltTip = "Tip: You can also run 'winget install Microsoft.DotNet.DesktopRuntime.10' in Terminal, then click Re-check below.",
+                DnDlgRecheck = "Re-check Status",
+                BtnUpgradeToFmt = "Upgrade to {0}"
             };
 
             // ==================== 4. ja-JP (日本語) ====================
@@ -1392,7 +1472,27 @@ namespace RetroThemeCenter
                 AboutDwmDesc = "Windows 10 / 11 ウィンドウタイトルバーの Aero グラスぼかし・反射テクスチャおよび DWM シンボル自動照合。",
                 BtnVisitRepo = "GitHub を開く",
                 AboutLicenseNote = "オープンソース謝辞: 本プロジェクトは各上流プロジェクトのライセンス（MIT / LGPL-3.0）に準拠して公式バイナリと最適化構成を統合しています。各開発者の皆様に心より感謝申し上げます。",
-                AboutWallpaperNote = "壁紙の著作権表記: フル版に含まれるクラシック風壁紙はすべて現代の 2K / 4K 高解像度画面向けに再描画・高精細レンダリングされた画像であり、元のデザインおよび OS 商標の著作権は各 OS の権利者（Microsoft、Apple、Canonical 等）に帰属します（非商用・学習目的限定）。"
+                AboutWallpaperNote = "壁紙の著作権表記: フル版に含まれるクラシック風壁紙はすべて現代の 2K / 4K 高解像度画面向けに再描画・高精細レンダリングされた画像であり、元のデザインおよび OS 商標の著作権は各 OS の権利者（Microsoft、Apple、Canonical 等）に帰属します（非商用・学習目的限定）。",
+                GlassBadgeClickTip = "クリックして Aero ガラス効果をオン/オフ",
+                BadgeActiveTheme = "使用中",
+                BtnRestoreOrigWp = "元の壁紙に戻す",
+                StatusRestoredWpOnlyFmt = "元のシステム壁紙を復元しました（{0}）。タスクバーとメニューは維持されます。",
+                WpCatAll = "すべて",
+                BtnPrevWp = "◀ 前へ",
+                BtnNextWp = "次へ ▶",
+                WpDoubleClickHint = "クリックでプレビュー、ダブルクリックで壁紙に設定",
+                BtnAutoFixEnv = "ワンクリック環境構築・修復",
+                BtnManualDotNet = ".NET を手動ダウンロード",
+                DnBadgeClickTip = "クリックして公式直リンクを表示",
+                DnDlgTitle = ".NET Desktop Runtime 手動ダウンロード",
+                DnDlgIntro = "内蔵ダウンローダーは 6 並列分割に対応しています。接続が遅い地域では以下の公式直リンクをブラウザやダウンローダーで手動取得・インストールしてください：",
+                DnDlgCopyUrl = "URL コピー",
+                DnDlgOpenBrowser = "ブラウザで開く",
+                DnDlgCopiedFmt = ".NET {0} の公式直リンクをコピーしました。",
+                DnDlgOpenPortal = "Microsoft .NET 公式ページを開く",
+                DnDlgAltTip = "ヒント: 端末で winget install Microsoft.DotNet.DesktopRuntime.10 を実行して導入することもできます。",
+                DnDlgRecheck = "状態を再確認",
+                BtnUpgradeToFmt = "{0} へ今すぐ更新"
             };
 
             // ==================== 5. ko-KR (한국어) ====================
@@ -1615,7 +1715,27 @@ namespace RetroThemeCenter
                 AboutDwmDesc = "Windows 10 / 11 전역 창 제목 표시줄 Aero 글래스 블러, 반사 텍스처 및 커널 심볼 자동 매칭.",
                 BtnVisitRepo = "GitHub 방문",
                 AboutLicenseNote = "오픈소스 고지: 본 프로젝트는 상위 오픈소스 컴포넌트의 라이선스(MIT / LGPL-3.0)를 준수하여 공식 바이너리와 최적화된 테마 구성을 통합하였습니다. 모든 오픈소스 개발자분들께 감사드립니다.",
-                AboutWallpaperNote = "배경화면 저작권 안내: 전체판에 포함된 클래식 배경화면은 현대 2K / 4K 고해상도 디스플레이에 맞춰 재렌더링 및 리메이크된 고화질 이미지이며, 원본 디자인 및 운영체제 상표 저작권은 각 OS 저작권자(Microsoft, Apple, Canonical 등)에게 귀속됩니다(비상업적 용도 전용)."
+                AboutWallpaperNote = "배경화면 저작권 안내: 전체판에 포함된 클래식 배경화면은 현대 2K / 4K 고해상도 디스플레이에 맞춰 재렌더링 및 리메이크된 고화질 이미지이며, 원본 디자인 및 운영체제 상표 저작권은 각 OS 저작권자(Microsoft, Apple, Canonical 등)에게 귀속됩니다(비상업적 용도 전용).",
+                GlassBadgeClickTip = "클릭하여 창 에어로 글래스 효과 켜기/끄기",
+                BadgeActiveTheme = "사용 중",
+                BtnRestoreOrigWp = "원래 배경화면 복원",
+                StatusRestoredWpOnlyFmt = "원래 시스템 배경화면을 복원했습니다({0}). 작업 표시줄과 메뉴는 유지됩니다.",
+                WpCatAll = "전체",
+                BtnPrevWp = "◀ 이전",
+                BtnNextWp = "다음 ▶",
+                WpDoubleClickHint = "클릭하여 미리보기, 더블 클릭으로 배경화면 즉시 적용",
+                BtnAutoFixEnv = "원클릭 환경 구축 / 복구",
+                BtnManualDotNet = ".NET 수동 다운로드",
+                DnBadgeClickTip = "클릭하여 공식 직접 다운로드 링크 확인",
+                DnDlgTitle = ".NET 데스크톱 런타임 수동 다운로드",
+                DnDlgIntro = "내장 다운로더는 6스레드 분할 가속을 지원합니다. 다운로드가 느린 지역이라면 아래 공식 직링크를 복사해 브라우저나 IDM 등으로 직접 설치하세요:",
+                DnDlgCopyUrl = "링크 복사",
+                DnDlgOpenBrowser = "브라우저에서 열기",
+                DnDlgCopiedFmt = ".NET {0} 공식 다운로드 링크를 복사했습니다.",
+                DnDlgOpenPortal = "Microsoft .NET 공식 다운로드 페이지 열기",
+                DnDlgAltTip = "팁: 터미널에서 winget install Microsoft.DotNet.DesktopRuntime.10 명령으로 설치한 뒤 아래 '상태 다시 확인'을 누르세요.",
+                DnDlgRecheck = "상태 다시 확인",
+                BtnUpgradeToFmt = "{0}(으)로 즉시 업그레이드"
             };
 
             // ==================== 6. de-DE (Deutsch) ====================
@@ -1838,7 +1958,27 @@ namespace RetroThemeCenter
                 AboutDwmDesc = "Globaler Windows 10 / 11 DWM Aero-Glass-Unschärfeeffekt, Reflexionstextur und automatischer Symbolabgleich.",
                 BtnVisitRepo = "GitHub öffnen",
                 AboutLicenseNote = "Open-Source-Hinweis: Dieses Projekt integriert unveränderte Originalkomponenten gemäß deren MIT- und LGPL-3.0-Lizenzen. Herzlichen Dank an alle Upstream-Entwickler.",
-                AboutWallpaperNote = "Hintergrundbild-Urheberrecht: Alle Hintergrundbilder der Vollversion sind für moderne 2K/4K-Displays neu gerenderte HD-Grafiken; ursprüngliche Designs und OS-Markenrechte liegen bei den jeweiligen Rechteinhabern (Microsoft, Apple, Canonical usw., nur zur nichtkommerziellen Nutzung)."
+                AboutWallpaperNote = "Hintergrundbild-Urheberrecht: Alle Hintergrundbilder der Vollversion sind für moderne 2K/4K-Displays neu gerenderte HD-Grafiken; ursprüngliche Designs und OS-Markenrechte liegen bei den jeweiligen Rechteinhabern (Microsoft, Apple, Canonical usw., nur zur nichtkommerziellen Nutzung).",
+                GlassBadgeClickTip = "Klicken, um Aero Glass ein-/auszuschalten",
+                BadgeActiveTheme = "Aktiv",
+                BtnRestoreOrigWp = "Original-Hintergrund",
+                StatusRestoredWpOnlyFmt = "Original-Hintergrundbild wiederhergestellt ({0}); Taskleiste & Menü bleiben aktiv.",
+                WpCatAll = "Alle",
+                BtnPrevWp = "◀ Zurück",
+                BtnNextWp = "Weiter ▶",
+                WpDoubleClickHint = "Klick = Vorschau, Doppelklick = direkt als Hintergrundbild setzen",
+                BtnAutoFixEnv = "1-Klick-Setup / Reparatur",
+                BtnManualDotNet = ".NET manuell laden",
+                DnBadgeClickTip = "Klicken für direkte offizielle .NET-Download-Links",
+                DnDlgTitle = ".NET Desktop Runtime manuell herunterladen",
+                DnDlgIntro = "Der integrierte Downloader nutzt 6 parallele Streams. Bei langsamer Verbindung kopieren Sie einfach den direkten Link für Browser oder Download-Manager:",
+                DnDlgCopyUrl = "Link kopieren",
+                DnDlgOpenBrowser = "Im Browser öffnen",
+                DnDlgCopiedFmt = "Direkter .NET-{0}-Download-Link in die Zwischenablage kopiert.",
+                DnDlgOpenPortal = "Offizielle Microsoft-.NET-Seite öffnen",
+                DnDlgAltTip = "Tipp: Alternativ 'winget install Microsoft.DotNet.DesktopRuntime.10' ausführen und unten neu prüfen.",
+                DnDlgRecheck = "Neu prüfen",
+                BtnUpgradeToFmt = "Auf {0} aktualisieren"
             };
 
             // ==================== 7. fr-FR (Français) ====================
@@ -2061,7 +2201,27 @@ namespace RetroThemeCenter
                 AboutDwmDesc = "Effet Aero Glass global DWM pour barres de titre Windows 10 / 11, reflets et synchronisation de symboles.",
                 BtnVisitRepo = "Voir sur GitHub",
                 AboutLicenseNote = "Mention Open Source : Ce projet intègre les composants officiels conformément à leurs licences MIT et LGPL-3.0. Un grand merci aux auteurs respectifs.",
-                AboutWallpaperNote = "Droits d'auteur des fonds d'écran : Les fonds d'écran de l'édition complète sont des images HD 2K / 4K redessinées et re-rendues pour écrans modernes ; les concepts visuels originaux et marques appartiennent aux éditeurs des systèmes respectifs (Microsoft, Apple, Canonical, etc., usage non commercial uniquement)."
+                AboutWallpaperNote = "Droits d'auteur des fonds d'écran : Les fonds d'écran de l'édition complète sont des images HD 2K / 4K redessinées et re-rendues pour écrans modernes ; les concepts visuels originaux et marques appartiennent aux éditeurs des systèmes respectifs (Microsoft, Apple, Canonical, etc., usage non commercial uniquement).",
+                GlassBadgeClickTip = "Cliquer pour activer/désactiver Aero Glass",
+                BadgeActiveTheme = "Actif",
+                BtnRestoreOrigWp = "Fond d'origine",
+                StatusRestoredWpOnlyFmt = "Fond d'écran d'origine restauré ({0}) ; la barre et le menu restent actifs.",
+                WpCatAll = "Tous",
+                BtnPrevWp = "◀ Préc.",
+                BtnNextWp = "Suiv. ▶",
+                WpDoubleClickHint = "Clic = aperçu, double-clic = appliquer comme fond d'écran",
+                BtnAutoFixEnv = "Configuration / Réparation 1-clic",
+                BtnManualDotNet = "Télécharger .NET",
+                DnBadgeClickTip = "Cliquer pour les liens directs officiels .NET",
+                DnDlgTitle = "Téléchargement manuel de .NET Desktop Runtime",
+                DnDlgIntro = "Le téléchargeur intégré utilise 6 flux parallèles. Si le débit est lent, copiez un lien direct ci-dessous pour votre navigateur ou gestionnaire de téléchargements :",
+                DnDlgCopyUrl = "Copier le lien",
+                DnDlgOpenBrowser = "Ouvrir navigateur",
+                DnDlgCopiedFmt = "Lien direct .NET {0} copié dans le presse-papiers.",
+                DnDlgOpenPortal = "Ouvrir le portail Microsoft .NET",
+                DnDlgAltTip = "Astuce : Vous pouvez aussi exécuter 'winget install Microsoft.DotNet.DesktopRuntime.10' puis cliquer sur Revérifier.",
+                DnDlgRecheck = "Revérifier",
+                BtnUpgradeToFmt = "Mettre à jour vers {0}"
             };
 
             // ==================== 8. es-ES (Español) ====================
@@ -2284,7 +2444,27 @@ namespace RetroThemeCenter
                 AboutDwmDesc = "Efecto Aero Glass global DWM en barras de título de Windows 10 / 11, reflejos y descarga automática de símbolos.",
                 BtnVisitRepo = "Ver en GitHub",
                 AboutLicenseNote = "Aviso Open Source: Este proyecto integra los binarios originales respetando sus licencias MIT y LGPL-3.0. Agradecimiento especial a sus autores originales.",
-                AboutWallpaperNote = "Aviso sobre fondos de pantalla: Los fondos incluidos en la Edición Completa son imágenes HD 2K / 4K redibujadas y re-renderizadas para pantallas modernas; los diseños originales y marcas registradas pertenecen a los titulares de cada sistema operativo (Microsoft, Apple, Canonical, etc., solo uso no comercial)."
+                AboutWallpaperNote = "Aviso sobre fondos de pantalla: Los fondos incluidos en la Edición Completa son imágenes HD 2K / 4K redibujadas y re-renderizadas para pantallas modernas; los diseños originales y marcas registradas pertenecen a los titulares de cada sistema operativo (Microsoft, Apple, Canonical, etc., solo uso no comercial).",
+                GlassBadgeClickTip = "Haz clic para activar o desactivar Aero Glass",
+                BadgeActiveTheme = "Activo",
+                BtnRestoreOrigWp = "Restaurar fondo original",
+                StatusRestoredWpOnlyFmt = "Fondo de pantalla original restaurado ({0}); barra y menú se mantienen activos.",
+                WpCatAll = "Todos",
+                BtnPrevWp = "◀ Anterior",
+                BtnNextWp = "Siguiente ▶",
+                WpDoubleClickHint = "Un clic para vista previa, doble clic para aplicar al escritorio",
+                BtnAutoFixEnv = "Configurar / Reparar en 1 clic",
+                BtnManualDotNet = "Descargar .NET manual",
+                DnBadgeClickTip = "Haz clic para ver los enlaces directos oficiales de .NET",
+                DnDlgTitle = "Descarga manual de .NET Desktop Runtime",
+                DnDlgIntro = "El descargador integrado usa 6 hilos paralelos. Si es lento en tu región, copia el enlace directo para usar tu navegador o gestor de descargas:",
+                DnDlgCopyUrl = "Copiar enlace",
+                DnDlgOpenBrowser = "Abrir navegador",
+                DnDlgCopiedFmt = "Enlace directo de .NET {0} copiado al portapapeles.",
+                DnDlgOpenPortal = "Abrir portal oficial Microsoft .NET",
+                DnDlgAltTip = "Consejo: También puedes ejecutar 'winget install Microsoft.DotNet.DesktopRuntime.10' y pulsar Recomprobar.",
+                DnDlgRecheck = "Recomprobar",
+                BtnUpgradeToFmt = "Actualizar a {0}"
             };
 
             // ==================== 9. ru-RU (Русский) ====================
@@ -2507,7 +2687,27 @@ namespace RetroThemeCenter
                 AboutDwmDesc = "Глобальный эффект стекла Aero Glass для заголовков окон Windows 10 / 11 и автоподбор символов DWM.",
                 BtnVisitRepo = "Открыть GitHub",
                 AboutLicenseNote = "Уведомление Open Source: Проект объединяет оригинальные компоненты в соответствии с лицензиями MIT и LGPL-3.0. Благодарим авторов всех используемых проектов.",
-                AboutWallpaperNote = "Авторские права на обои: все классические обои в полной версии являются перерисованными и заново отрендеренными HD-изображениями 2K / 4K; права на оригинальные концепции и товарные знаки ОС принадлежат их правообладателям (Microsoft, Apple, Canonical и др., только для некоммерческого использования)."
+                AboutWallpaperNote = "Авторские права на обои: все классические обои в полной версии являются перерисованными и заново отрендеренными HD-изображениями 2K / 4K; права на оригинальные концепции и товарные знаки ОС принадлежат их правообладателям (Microsoft, Apple, Canonical и др., только для некоммерческого использования).",
+                GlassBadgeClickTip = "Нажмите, чтобы включить или выключить Aero Glass",
+                BadgeActiveTheme = "Активна",
+                BtnRestoreOrigWp = "Вернуть исходные обои",
+                StatusRestoredWpOnlyFmt = "Исходные системные обои восстановлены ({0}); панель и меню сохранены.",
+                WpCatAll = "Все",
+                BtnPrevWp = "◀ Пред.",
+                BtnNextWp = "След. ▶",
+                WpDoubleClickHint = "Клик — просмотр, двойной клик — сразу установить на рабочий стол",
+                BtnAutoFixEnv = "Настроить / Починить в 1 клик",
+                BtnManualDotNet = "Скачать .NET вручную",
+                DnBadgeClickTip = "Нажмите для получения прямых официальных ссылок .NET",
+                DnDlgTitle = "Ручная загрузка .NET Desktop Runtime",
+                DnDlgIntro = "Встроенный загрузчик использует 6 параллельных потоков. Если скорость низкая, скопируйте прямую ссылку для браузера или менеджера загрузок:",
+                DnDlgCopyUrl = "Копировать URL",
+                DnDlgOpenBrowser = "Открыть в браузере",
+                DnDlgCopiedFmt = "Прямая ссылка .NET {0} скопирована в буфер обмена.",
+                DnDlgOpenPortal = "Открыть официальный сайт Microsoft .NET",
+                DnDlgAltTip = "Совет: также можно выполнить 'winget install Microsoft.DotNet.DesktopRuntime.10' и нажать «Проверить снова».",
+                DnDlgRecheck = "Проверить снова",
+                BtnUpgradeToFmt = "Обновить до {0}"
             };
 
             // ==================== 10. pt-BR (Português) ====================
@@ -2730,7 +2930,27 @@ namespace RetroThemeCenter
                 AboutDwmDesc = "Efeito Aero Glass global DWM nas barras de título do Windows 10 / 11, reflexos e símbolos automáticos.",
                 BtnVisitRepo = "Abrir GitHub",
                 AboutLicenseNote = "Aviso Open Source: Este projeto integra os binários originais em conformidade com suas licenças MIT e LGPL-3.0. Agradecimento especial aos desenvolvedores originais.",
-                AboutWallpaperNote = "Direitos autorais dos papéis de parede: Todos os papéis de parede da Edição Completa são imagens HD 2K / 4K redesenhadas e re-renderizadas para telas modernas; os designs originais e marcas pertencem aos detentores de direitos de cada sistema operacional (Microsoft, Apple, Canonical etc., apenas uso não comercial)."
+                AboutWallpaperNote = "Direitos autorais dos papéis de parede: Todos os papéis de parede da Edição Completa são imagens HD 2K / 4K redesenhadas e re-renderizadas para telas modernas; os designs originais e marcas pertencem aos detentores de direitos de cada sistema operacional (Microsoft, Apple, Canonical etc., apenas uso não comercial).",
+                GlassBadgeClickTip = "Clique para ligar/desligar o efeito Aero Glass",
+                BadgeActiveTheme = "Em uso",
+                BtnRestoreOrigWp = "Restaurar papel original",
+                StatusRestoredWpOnlyFmt = "Papel de parede original restaurado ({0}); barra e menu mantidos.",
+                WpCatAll = "Todos",
+                BtnPrevWp = "◀ Anterior",
+                BtnNextWp = "Próximo ▶",
+                WpDoubleClickHint = "Clique para visualizar, clique duplo para aplicar imediatamente",
+                BtnAutoFixEnv = "Configurar / Reparar em 1 clique",
+                BtnManualDotNet = "Baixar .NET manual",
+                DnBadgeClickTip = "Clique para ver os links diretos oficiais do .NET",
+                DnDlgTitle = "Download manual do .NET Desktop Runtime",
+                DnDlgIntro = "O downloader integrado usa 6 conexões paralelas. Se estiver lento na sua região, copie o link direto abaixo para usar navegador ou IDM:",
+                DnDlgCopyUrl = "Copiar link",
+                DnDlgOpenBrowser = "Abrir no navegador",
+                DnDlgCopiedFmt = "Link direto do .NET {0} copiado para a área de transferência.",
+                DnDlgOpenPortal = "Abrir página oficial Microsoft .NET",
+                DnDlgAltTip = "Dica: Você também pode executar 'winget install Microsoft.DotNet.DesktopRuntime.10' e clicar em Reverificar.",
+                DnDlgRecheck = "Reverificar",
+                BtnUpgradeToFmt = "Atualizar para {0}"
             };
         }
     }
