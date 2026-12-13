@@ -1,6 +1,6 @@
 ﻿param(
     [string]$OutDir = [Environment]::GetFolderPath("Desktop"),
-    [string]$Version = "1.0.2",
+    [string]$Version = "1.0.3",
     [switch]$BuildMsi,
     [switch]$AsciiNames
 )

@@ -109,10 +109,10 @@ namespace RetroThemeCenter
         static readonly string UserDwmLangTemplatesDir = System.IO.Path.Combine(AppRoot, "DwmLangTemplates");
 #if NO_WALLPAPERS
         static readonly bool BundleWallpapers = false;
-        static readonly string PayloadMarker = System.IO.Path.Combine(AppRoot, "payload_nowp_v11.txt");
+        static readonly string PayloadMarker = System.IO.Path.Combine(AppRoot, "payload_nowp_v12.txt");
 #else
         static readonly bool BundleWallpapers = true;
-        static readonly string PayloadMarker = System.IO.Path.Combine(AppRoot, "payload_clean_v11.txt");
+        static readonly string PayloadMarker = System.IO.Path.Combine(AppRoot, "payload_clean_v12.txt");
 #endif
         static readonly string OrigWallpaperPrefFile = System.IO.Path.Combine(AppRoot, "native_wallpaper.txt");
 
@@ -124,7 +124,7 @@ namespace RetroThemeCenter
         static readonly string LiveProgressFile = System.IO.Path.Combine(AppRoot, "live_progress.txt");
         static readonly string StagingUpdatesDir = System.IO.Path.Combine(AppRoot, "UpdatesStaging");
 
-        const string CurrentAppReleaseTag = "1.0.2";
+        const string CurrentAppReleaseTag = "1.0.3";
         const string ProjectGitHubRepo = "nomooner/Windows-Classic-Theme-Center";
         const string ProjectRepoUrl = "https://github.com/nomooner/Windows-Classic-Theme-Center";
         const string ProjectReleasesUrl = "https://github.com/nomooner/Windows-Classic-Theme-Center/releases";
@@ -195,7 +195,7 @@ namespace RetroThemeCenter
                     }
                     if (cmd == "--install-bundled-openshell")
                     {
-                        InstallBundledOpenShellSilent(false);
+                        InstallBundledOpenShellSilent(true);
                         return 0;
                     }
                 }
@@ -259,7 +259,7 @@ namespace RetroThemeCenter
 
                         if (Directory.Exists(OpenShellAppDir))
                         {
-                            foreach (var oldSetup in Directory.GetFiles(OpenShellAppDir, "OpenShellSetup*.exe"))
+                            foreach (var oldSetup in Directory.GetFiles(OpenShellAppDir, "OpenShellSetup*.*"))
                             {
                                 try { File.Delete(oldSetup); } catch { }
                             }
@@ -1568,12 +1568,42 @@ namespace RetroThemeCenter
             try
             {
                 if (!Directory.Exists(OpenShellAppDir)) return null;
-                var files = Directory.GetFiles(OpenShellAppDir, "OpenShellSetup*.exe")
-                                     .OrderByDescending(f => f, StringComparer.OrdinalIgnoreCase)
-                                     .ToList();
-                return files.Count > 0 ? files[0] : null;
+                var msis = Directory.GetFiles(OpenShellAppDir, "OpenShellSetup64*.msi")
+                                    .OrderByDescending(f => f, StringComparer.OrdinalIgnoreCase)
+                                    .ToList();
+                if (msis.Count > 0) return msis[0];
+
+                var exes = Directory.GetFiles(OpenShellAppDir, "OpenShellSetup*.exe")
+                                    .OrderByDescending(f => f, StringComparer.OrdinalIgnoreCase)
+                                    .ToList();
+                return exes.Count > 0 ? exes[0] : null;
             }
             catch { return null; }
+        }
+
+        static string GetBundledInstallerVersion(string installerPath, UiText t)
+        {
+            if (string.IsNullOrEmpty(installerPath)) return "";
+            string fn = System.IO.Path.GetFileNameWithoutExtension(installerPath);
+            var m = Regex.Match(fn, @"(\d+)[._](\d+)[._](\d+)");
+            if (m.Success)
+                return m.Groups[1].Value + "." + m.Groups[2].Value + "." + m.Groups[3].Value;
+            return GetCleanExeVersion(installerPath, t);
+        }
+
+        static bool IsBundledOpenShellNewer()
+        {
+            try
+            {
+                if (!File.Exists(OpenShellExe)) return true;
+                string bundled = GetBundledOpenShellInstaller();
+                if (string.IsNullOrEmpty(bundled) || !File.Exists(bundled)) return false;
+                UiText t = T();
+                string instVer = GetCleanExeVersion(OpenShellExe, t);
+                string bundVer = GetBundledInstallerVersion(bundled, t);
+                return !string.IsNullOrEmpty(bundVer) && CompareVersions(instVer, bundVer) < 0;
+            }
+            catch { return false; }
         }
 
         static void InstallBundledOpenShellSilent(bool allowUpgradeIfOlder)
@@ -1590,8 +1620,8 @@ namespace RetroThemeCenter
                 else if (allowUpgradeIfOlder)
                 {
                     string instVer = GetCleanExeVersion(OpenShellExe, t);
-                    string bundVer = GetCleanExeVersion(bundledOsSetup, t);
-                    if (CompareVersions(instVer, bundVer) < 0)
+                    string bundVer = GetBundledInstallerVersion(bundledOsSetup, t);
+                    if (!string.IsNullOrEmpty(bundVer) && CompareVersions(instVer, bundVer) < 0)
                         needInstall = true;
                 }
             }
@@ -1606,35 +1636,43 @@ namespace RetroThemeCenter
                     Thread.Sleep(350);
                 }
                 UnblockFile(bundledOsSetup);
-                RunHiddenCode(bundledOsSetup, "/qn ADDLOCAL=StartMenu REBOOT=ReallySuppress");
 
-                // Fallback: extract embedded 64-bit MSI directly and install via msiexec if bootstrapper failed
-                if (!File.Exists(OpenShellExe))
+                if (bundledOsSetup.EndsWith(".msi", StringComparison.OrdinalIgnoreCase))
                 {
-                    string tmpMsiDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "rtc_os_msi_" + Guid.NewGuid().ToString("N"));
-                    try
+                    RunHiddenCode("msiexec.exe", "/i \"" + bundledOsSetup + "\" /qn ADDLOCAL=StartMenu REBOOT=ReallySuppress");
+                }
+                else
+                {
+                    RunHiddenCode(bundledOsSetup, "/qn ADDLOCAL=StartMenu REBOOT=ReallySuppress");
+
+                    // Fallback: extract embedded 64-bit MSI directly and install via msiexec if bootstrapper failed
+                    if (!File.Exists(OpenShellExe))
                     {
-                        Directory.CreateDirectory(tmpMsiDir);
-                        var psi = new ProcessStartInfo
+                        string tmpMsiDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "rtc_os_msi_" + Guid.NewGuid().ToString("N"));
+                        try
                         {
-                            FileName = bundledOsSetup,
-                            Arguments = "extract64",
-                            WorkingDirectory = tmpMsiDir,
-                            UseShellExecute = false,
-                            CreateNoWindow = true
-                        };
-                        using (var p = Process.Start(psi))
-                        {
-                            if (p != null) p.WaitForExit(30000);
+                            Directory.CreateDirectory(tmpMsiDir);
+                            var psi = new ProcessStartInfo
+                            {
+                                FileName = bundledOsSetup,
+                                Arguments = "extract64",
+                                WorkingDirectory = tmpMsiDir,
+                                UseShellExecute = false,
+                                CreateNoWindow = true
+                            };
+                            using (var p = Process.Start(psi))
+                            {
+                                if (p != null) p.WaitForExit(30000);
+                            }
+                            string[] msis = Directory.GetFiles(tmpMsiDir, "OpenShellSetup64*.msi");
+                            if (msis.Length > 0)
+                                RunHiddenCode("msiexec.exe", "/i \"" + msis[0] + "\" /qn ADDLOCAL=StartMenu REBOOT=ReallySuppress");
                         }
-                        string[] msis = Directory.GetFiles(tmpMsiDir, "OpenShellSetup64*.msi");
-                        if (msis.Length > 0)
-                            RunHiddenCode("msiexec.exe", "/i \"" + msis[0] + "\" /qn ADDLOCAL=StartMenu REBOOT=ReallySuppress");
-                    }
-                    catch { }
-                    finally
-                    {
-                        try { Directory.Delete(tmpMsiDir, true); } catch { }
+                        catch { }
+                        finally
+                        {
+                            try { Directory.Delete(tmpMsiDir, true); } catch { }
+                        }
                     }
                 }
 
@@ -3671,9 +3709,9 @@ namespace RetroThemeCenter
                             return;
                         }
                     }
-                    else if (!File.Exists(OpenShellExe))
+                    else if (!File.Exists(OpenShellExe) || IsBundledOpenShellNewer())
                     {
-                        // Seamless first-use Open-Shell installation from the bundled offline installer
+                        // Seamless first-use installation or silent upgrade of bundled slim x64 Open-Shell MSI
                         setDeployButtonsEnabled(false);
                         themesGrid.IsEnabled = false;
                         RunSelfElevatedAsync(window, txtStatus, refreshAllStates,

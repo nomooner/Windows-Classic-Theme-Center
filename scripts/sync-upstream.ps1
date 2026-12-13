@@ -112,7 +112,7 @@ try {
         $state.retroBarTag = $rbRel.Tag
     }
 
-    # 2. Adapt Open-Shell update (replace OpenShellSetup_*.exe while preserving all 9 bundled Languages/*.dll packs)
+    # 2. Adapt Open-Shell update (extract slim x64-only OpenShellSetup64_*.msi while preserving all 9 bundled Languages/*.dll packs)
     if ($osRel.Tag -ne $state.openShellTag) {
         Write-Host "Adapting new Open-Shell release $($osRel.Tag)..."
         if (-not $DryRun) {
@@ -122,8 +122,21 @@ try {
             Invoke-WebRequest -Uri $osRel.Url -OutFile $newInstaller -UseBasicParsing -TimeoutSec 180
             if ((Get-Item $newInstaller).Length -lt 1MB) { throw "Downloaded Open-Shell installer is too small!" }
 
+            $msiTmp = Join-Path $tmpWork "os_msi"
+            New-Item -ItemType Directory -Force -Path $msiTmp | Out-Null
+            $proc = Start-Process -FilePath $newInstaller -ArgumentList "extract64" -WorkingDirectory $msiTmp -Wait -PassThru -WindowStyle Hidden
+            $extractedMsi = Get-ChildItem -Path $msiTmp -Filter "OpenShellSetup64*.msi" | Select-Object -First 1
+
             Get-ChildItem -Path $osDir -Filter "OpenShellSetup*.exe" | Remove-Item -Force
-            Copy-Item -Path $newInstaller -Destination (Join-Path $osDir $osRel.Name) -Force
+            Get-ChildItem -Path $osDir -Filter "OpenShellSetup*.msi" | Remove-Item -Force
+
+            if ($extractedMsi -and $extractedMsi.Length -gt 1MB) {
+                Copy-Item -Path $extractedMsi.FullName -Destination (Join-Path $osDir $extractedMsi.Name) -Force
+                Write-Host "Extracted slim x64 MSI: $($extractedMsi.Name) ($([math]::Round($extractedMsi.Length/1MB,2)) MB)"
+            } else {
+                # Fallback to keeping the full bootstrapper EXE if upstream ever changes extract64 behavior
+                Copy-Item -Path $newInstaller -Destination (Join-Path $osDir $osRel.Name) -Force
+            }
         }
         $updatedItems.Add(('Open-Shell: `{0}` -> `{1}`' -f $state.openShellTag, $osRel.Tag))
         $state.openShellTag = $osRel.Tag
